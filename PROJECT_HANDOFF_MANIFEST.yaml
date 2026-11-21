@@ -83,6 +83,7 @@ completed_work:
   - mutation firewall with explicit authorization and transactional rollback
   - sandbox unknown-factor experiment battery with dynamic mapping evidence
   - runtime mapping promotion gate with replayability, schema signature, and regression validation
+  - local export manifest SHA-256 verification before model deserialization, with tamper and reload-failure tests
   - repository cleanup removing legacy root-level duplicate scripts and generated model/workspace artifacts
   - executive speaker scripts for audit, security, Phase A, and Phase B
   - reusable skill: /home/ubuntu/skills/autobliteratus-final-stages-audit

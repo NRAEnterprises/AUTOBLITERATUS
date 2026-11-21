@@ -413,7 +413,7 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
             with path.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
-            checksums[str(path.relative_to(temporary_dir))] = digest.hexdigest()
+            checksums[path.relative_to(temporary_dir).as_posix()] = digest.hexdigest()
         try:
             import accelerate
             import torch
