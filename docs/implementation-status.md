@@ -22,6 +22,19 @@ Dated status reports elsewhere in the repository contain historical snapshots wi
 
 The project is experimental. The package provides a model-loading and transformation pipeline, evaluation/diagnostic stages, and validated export paths, but the available documentation itself identifies gaps in coverage, accelerator qualification, optional quantization backend qualification, and failure/reporting consistency. Do not claim general production readiness or universal model/backend support.
 
+## Verified model-export test milestone — 2026-11-29
+
+`tests/test_model_export_complete.py` covers the standard export path, atomic
+publication and fallback behavior, source/output safety, artifact validation,
+tensor parity, cleanup, optional report files, and simulated Quanto wrapper
+serialization. The full suite completed with **466 passed and 18 skipped**;
+module-specific coverage for `src/autobliteratus/tuning/_96_model_export.py`
+is **83% (179/215 statements)**. The optional Quanto tests use injected fake
+modules because `optimum-quanto` is not installed in the verification
+environment; this is branch coverage, not backend qualification. Remaining
+uncovered branches are primarily Quanto-map validation and defensive runtime
+fallback paths. The test file passed Ruff and Python compilation.
+
 ## Reproduction
 
 From the repository root:
