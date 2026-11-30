@@ -372,6 +372,86 @@ def test_publish_propagates_unexpected_renameat2_error(
     assert staging.exists()
 
 
+def test_publish_falls_back_when_libc_has_no_renameat2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import ctypes
+
+    class _LibcWithoutRename:
+        def __getattribute__(self, name):
+            if name == "renameat2":
+                raise AttributeError(name)
+            return super().__getattribute__(name)
+
+    monkeypatch.setattr(ctypes, "CDLL", lambda *_args, **_kwargs: _LibcWithoutRename())
+    staging = tmp_path / "staging"
+    target = tmp_path / "target"
+    staging.mkdir()
+    (staging / "artifact.txt").write_text("fallback", encoding="utf-8")
+
+    model_export._publish_without_replacing(staging, target)
+
+    assert not staging.exists()
+    assert (target / "artifact.txt").read_text(encoding="utf-8") == "fallback"
+
+
+def test_publish_catches_attribute_error_from_ctypes_loader(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import ctypes
+
+    def unavailable_loader(*_args, **_kwargs):
+        raise AttributeError("ctypes loader unavailable")
+
+    monkeypatch.setattr(ctypes, "CDLL", unavailable_loader)
+    staging = tmp_path / "staging"
+    target = tmp_path / "target"
+    staging.mkdir()
+    (staging / "artifact.txt").write_text("fallback", encoding="utf-8")
+
+    model_export._publish_without_replacing(staging, target)
+
+    assert not staging.exists()
+    assert (target / "artifact.txt").read_text(encoding="utf-8") == "fallback"
+
+
+def test_publish_rechecks_target_after_renameat2_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import ctypes
+
+    class _Rename:
+        argtypes = None
+        restype = None
+
+        def __call__(self, *_args):
+            return -1
+
+    class _Libc:
+        renameat2 = _Rename()
+
+    class _RacingPath(type(tmp_path)):
+        checks = 0
+
+        def exists(self):
+            type(self).checks += 1
+            return type(self).checks >= 2
+
+        def is_symlink(self):
+            return False
+
+    monkeypatch.setattr(ctypes, "CDLL", lambda *_args, **_kwargs: _Libc())
+    monkeypatch.setattr(ctypes, "get_errno", lambda: errno.ENOSYS)
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    target = _RacingPath(tmp_path / "target")
+
+    with pytest.raises(FileExistsError, match="Output directory already exists"):
+        model_export._publish_without_replacing(staging, target)
+
+    assert staging.exists()
+
+
 def test_validate_disjoint_paths_allows_nonexistent_repository_id_and_rejects_file_target(
     tmp_path: Path,
 ) -> None:
@@ -465,6 +545,200 @@ def test_verify_export_rejects_missing_non_tied_tensor(
     save_file({"weight": model.weight.detach().cpu()}, str(tmp_path / "model.safetensors"))
 
     with pytest.raises(RuntimeError, match="missing model tensors"):
+        model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
+
+
+@pytest.mark.parametrize(
+    ("qmap_text", "quantization_report", "message"),
+    [
+        ("{", None, "quantization map is unreadable"),
+        ("{}", None, "quantization map is empty or invalid"),
+        ('{"layer":{"weights":"none","activations":"none"}}', {"weight_type": "int8", "weight_quantized_module_count": 1, "activation_quantized_module_count": 0}, "has no quantized model weights"),
+        ('{"layer":{"weights":"int4","activations":"none"}}', {"weight_type": "int8", "weight_quantized_module_count": 1, "activation_quantized_module_count": 0}, "weight types differ"),
+        ('{"layer":{"weights":"int8","activations":"none"}}', {"weight_type": "int8", "weight_quantized_module_count": 2, "activation_quantized_module_count": 0}, "weight-module coverage changed"),
+        ('{"layer":{"weights":"int8","activations":"int8"}}', {"weight_type": "int8", "weight_quantized_module_count": 1, "activation_quantized_module_count": 2}, "activation-module coverage changed"),
+    ],
+)
+def test_verify_export_rejects_invalid_quanto_maps(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    qmap_text: str,
+    quantization_report: dict[str, object] | None,
+    message: str,
+) -> None:
+    _install_fake_transformers(monkeypatch)
+    model = torch.nn.Linear(2, 2, bias=False)
+    _write_verifiable_export(model, tmp_path)
+    (tmp_path / "quanto_qmap.json").write_text(qmap_text, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match=message):
+        model_export._verify_export(
+            model,
+            _Tokenizer(),
+            tmp_path,
+            trust_remote_code=False,
+            expected_quantization=quantization_report,
+        )
+
+
+def test_verify_export_accepts_quanto_map_and_counts_saved_tensors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+    model = torch.nn.Linear(2, 2, bias=False)
+    _write_verifiable_export(model, tmp_path)
+    qmap = {"layer": {"weights": "int8", "activations": "int8"}}
+    (tmp_path / "quanto_qmap.json").write_text(json.dumps(qmap), encoding="utf-8")
+
+    result = model_export._verify_export(
+        model,
+        _Tokenizer(),
+        tmp_path,
+        trust_remote_code=False,
+        expected_quantization={
+            "weight_type": "int8",
+            "weight_quantized_module_count": 1,
+            "activation_quantized_module_count": 1,
+        },
+    )
+
+    assert result["saved_tensor_count"] == 1
+    assert result["quantization_map_entries"] == 1
+
+
+def test_verify_export_rejects_empty_quanto_safetensors_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+
+    class _EmptySafeFile:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        @staticmethod
+        def keys():
+            return []
+
+    monkeypatch.setattr("safetensors.safe_open", lambda *_args, **_kwargs: _EmptySafeFile())
+    model = torch.nn.Linear(2, 2, bias=False)
+    (tmp_path / "config.json").write_text('{"model_type":"fixture"}', encoding="utf-8")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "model.safetensors").write_bytes(b"fixture")
+    (tmp_path / "quanto_qmap.json").write_text(
+        '{"layer":{"weights":"int8","activations":"none"}}', encoding="utf-8"
+    )
+
+    with pytest.raises(RuntimeError, match="has no tensors"):
+        model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
+
+
+class _TruthyEmptyList(list):
+    def __bool__(self):
+        return True
+
+    def __len__(self):
+        return 0
+
+
+def _patch_truthy_empty_safetensor_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+
+    original_list = builtins.list
+
+    class _Sentinel:
+        pass
+
+    sentinel = _Sentinel()
+
+    class _SafeFile:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        @staticmethod
+        def keys():
+            return sentinel
+
+    monkeypatch.setattr("safetensors.safe_open", lambda *_args, **_kwargs: _SafeFile())
+    monkeypatch.setattr(
+        builtins,
+        "list",
+        lambda value=(): _TruthyEmptyList() if value is sentinel else original_list(value),
+    )
+
+
+def test_verify_export_handles_truthy_empty_quanto_key_iterator(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+    _patch_truthy_empty_safetensor_keys(monkeypatch)
+    model = torch.nn.Linear(2, 2, bias=False)
+    (tmp_path / "config.json").write_text('{"model_type":"fixture"}', encoding="utf-8")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "model.safetensors").write_bytes(b"fixture")
+    (tmp_path / "quanto_qmap.json").write_text(
+        '{"layer":{"weights":"int8","activations":"none"}}', encoding="utf-8"
+    )
+
+    with pytest.raises(RuntimeError, match="contains no tensors"):
+        model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
+
+
+def test_verify_export_handles_truthy_empty_standard_key_iterator(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+    _patch_truthy_empty_safetensor_keys(monkeypatch)
+    model = torch.nn.Linear(2, 2, bias=False)
+    (tmp_path / "config.json").write_text('{"model_type":"fixture"}', encoding="utf-8")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "model.safetensors").write_bytes(b"fixture")
+
+    with pytest.raises(RuntimeError, match="do not match the in-memory model"):
+        model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
+
+
+def test_verify_export_rejects_empty_safetensors_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+
+    class _EmptySafeFile:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        @staticmethod
+        def keys():
+            return []
+
+    monkeypatch.setattr("safetensors.safe_open", lambda *_args, **_kwargs: _EmptySafeFile())
+    model = torch.nn.Linear(2, 2, bias=False)
+    (tmp_path / "config.json").write_text('{"model_type":"fixture"}', encoding="utf-8")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "model.safetensors").write_bytes(b"fixture")
+
+    with pytest.raises(RuntimeError, match="has no tensors"):
+        model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
+
+
+def test_verify_export_rejects_saved_tensor_absent_from_live_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_transformers(monkeypatch)
+    model = torch.nn.Linear(2, 2, bias=False)
+    (tmp_path / "config.json").write_text('{"model_type":"fixture"}', encoding="utf-8")
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
+    save_file({"not_in_model": torch.zeros(2, 2)}, str(tmp_path / "model.safetensors"))
+
+    with pytest.raises(RuntimeError, match="absent from the in-memory model"):
         model_export._verify_export(model, _Tokenizer(), tmp_path, trust_remote_code=False)
 
 
@@ -574,6 +848,22 @@ def test_export_handles_parameter_introspection_failure_as_zero_estimate(
     model_export.run(adapter, _context(tmp_path))
 
 
+def test_export_uses_python_only_runtime_metadata_when_optional_import_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path)
+    _patch_successful_export(monkeypatch, adapter)
+    monkeypatch.setitem(sys.modules, "accelerate", None)
+
+    model_export.run(adapter, context)
+    manifest = json.loads(
+        (Path(context["output_dir"]) / "autobliteratus_export.json").read_text(encoding="utf-8")
+    )
+
+    assert set(manifest["runtime"]) == {"python"}
+
+
 def test_export_rejects_non_writable_parent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     adapter = _Adapter()
     context = _context(tmp_path)
@@ -597,3 +887,31 @@ def test_export_manifest_contains_runtime_and_checksums(
     assert manifest["runtime"]["python"]
     assert manifest["sha256"]
     assert "autobliteratus_export.json" not in manifest["sha256"]
+
+
+def test_export_checksum_walk_skips_nested_directories(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path)
+
+    def save_with_nested_directory(model: torch.nn.Module, output_dir: Path, _size: str) -> None:
+        _write_valid_staging(model, output_dir, "5GB")
+        nested = output_dir / "nested"
+        nested.mkdir()
+        (nested / "metadata.json").write_text('{"source":"fixture"}', encoding="utf-8")
+
+    monkeypatch.setattr(model_export, "_save_model_for_export", save_with_nested_directory)
+    monkeypatch.setattr(
+        model_export,
+        "_verify_export",
+        lambda *_args, **_kwargs: {"validated": True, "weight_files": ["model.safetensors"]},
+    )
+
+    model_export.run(adapter, context)
+    manifest = json.loads(
+        (Path(context["output_dir"]) / "autobliteratus_export.json").read_text(encoding="utf-8")
+    )
+
+    assert "nested" not in manifest["sha256"]
+    assert "nested/metadata.json" in manifest["sha256"]

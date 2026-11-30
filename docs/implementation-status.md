@@ -27,13 +27,13 @@ The project is experimental. The package provides a model-loading and transforma
 `tests/test_model_export_complete.py` covers the standard export path, atomic
 publication and fallback behavior, source/output safety, artifact validation,
 tensor parity, cleanup, optional report files, and simulated Quanto wrapper
-serialization. The full suite completed with **466 passed and 18 skipped**;
+serialization. The full suite completed with **483 passed and 18 skipped**;
 module-specific coverage for `src/autobliteratus/tuning/_96_model_export.py`
-is **83% (179/215 statements)**. The optional Quanto tests use injected fake
+is **100% (215/215 statements)**. The optional Quanto tests use injected fake
 modules because `optimum-quanto` is not installed in the verification
 environment; this is branch coverage, not backend qualification. Remaining
-uncovered branches are primarily Quanto-map validation and defensive runtime
-fallback paths. The test file passed Ruff and Python compilation.
+backend qualification still requires a real Quanto environment. The test file
+passed Ruff and Python compilation.
 
 ## Reproduction
 
