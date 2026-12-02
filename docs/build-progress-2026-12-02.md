@@ -156,3 +156,19 @@ SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
 
 An initial attempt used `make test --no-print-directory -- -rs`. The underlying `make test` command completed with 530 passed and 1 skipped, but `make` then treated `-rs` as an extra target and exited 2. That wrapper invocation is recorded as a command-syntax error, not a test failure. The direct pytest rerun above exited 0 and is the authoritative regression result. No model-export or quantization integration regression was observed.
 ```
+
+## Repository-wide coverage summary
+
+The complete package coverage run was executed at synchronized commit `57c5d47dfff623b0e69a538dbed29f3d1fdf1256`:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-repository-coverage-2026-12-02.json
+530 passed, 1 skipped in 59.79s
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+The exact aggregate result is **9,289 statements measured, 5,688 covered, 3,601 missed, and 61.23% coverage (61% display)** across 150 instrumented modules. Compared with the historical 2026-11-30 result of 5,430/9,253 and 59%, this is +258 covered statements, -222 missed statements, and +2.23 percentage points; the historical run used a different commit and command context, so the comparison is directional.
+
+`src/autobliteratus/tuning/_96_model_export.py` is fully covered at **223/223 statements (100%)** in both the focused 54-test suite and this repository-wide run. The report identifies 84 zero-coverage modules and the largest residual missed-statement pools, including model inventory, telemetry spool/store, KV-cache tuning, pipeline, and prototype tuning surfaces: [`docs/coverage-summary-2026-12-02.md`](coverage-summary-2026-12-02.md).
+
+This is line/statement execution evidence only. It is not production-readiness certification, backend or accelerator qualification, universal model-support certification, real-model quality/safety evidence, or promotion of the report-only delta stage. The optional `pytest-xdist` test was skipped and is recorded as skipped, not passed.

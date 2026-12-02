@@ -6,7 +6,7 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
 - **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
-- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, the boundary suite passed 70 tests, the latest complete CPU suite passed 530 tests with 1 documented optional skip, direct Optimum Quanto validation passed 21 compatibility/integration cases after the documented native-build prerequisites were installed, and the focused Llama/Qwen2 coverage slice passed all 8 int4/int8 cases with 72% coverage of calibrated quantization. The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
+- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, the boundary suite passed 70 tests, the latest complete CPU suite passed 530 tests with 1 documented optional skip, direct Optimum Quanto validation passed 21 compatibility/integration cases after the documented native-build prerequisites were installed, and the focused Llama/Qwen2 coverage slice passed all 8 int4/int8 cases with 72% coverage of calibrated quantization. The fresh repository-wide coverage run passed 530 tests with 1 optional skip and measured 5,688/9,289 statements (61.23% aggregate); `_96_model_export.py` is 223/223 (100%). See [`docs/coverage-summary-2026-12-02.md`](docs/coverage-summary-2026-12-02.md). The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
@@ -141,6 +141,8 @@ The [export and pipeline uncovered-line breakdown](docs/coverage-breakdown-expor
 The focused export unit-test follow-up now passes **54 tests** and reaches **100% line coverage (223/223)** for `_96_model_export.py`. The overlap and existing-output protections are covered, including nested source/output paths, exact source equality, existing directories, and existing symlink outputs; transaction-registration failure and published-output cleanup are covered as well.
 
 The latest complete regression run used the repository’s full pytest collection, including integration tests: **530 passed, 1 skipped in 38.28 seconds**. The sole skip is the optional `pytest-xdist` telemetry test; no model-export or quantization integration regression was observed.
+
+The subsequent [repository-wide coverage report](docs/coverage-summary-2026-12-02.md) reran the complete collection with `pytest-cov`: **530 passed, 1 skipped in 59.79 seconds**, **5,688/9,289 statements covered (61.23%; 61% display)**. This improves the historical 59% aggregate result, while the report separately identifies 84 zero-coverage modules and preserves the limits against production-readiness, backend/accelerator, and universal model-support claims.
 
 ## Project checks
 

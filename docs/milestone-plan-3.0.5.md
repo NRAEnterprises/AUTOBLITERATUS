@@ -76,6 +76,14 @@ Initial qualification slice completed without promoting the prototype:
 - The full-suite result verifies transaction-bound export stability on the provisioned CPU stack, while the Quanto result qualifies only this exact CPU/native-build environment and does not promote the delta stage.
 - Current implementation status remains **prototype/report-only** for `tuning.delta_weight_export_auto`; the new contract is an export-boundary safety prerequisite, not stage promotion. The next bounded slice must define the explicit delta opt-in/context schema and its transaction-bound publication path before adding any module-level delta `run` entrypoint or firewall registration.
 
+#### Repository-wide coverage summary
+
+- The complete repository-wide coverage command was rerun at commit `57c5d47dfff623b0e69a538dbed29f3d1fdf1256`: `PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-repository-coverage-2026-12-02.json`.
+- Result: **530 passed, 1 skipped in 59.79s**. The sole skip remains `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
+- Aggregate package result: **9,289 statements, 5,688 covered, 3,601 missed, 61.23% exact coverage (61% display)** across 150 instrumented modules. This is up from the historical 2026-11-30 report’s 59% (5,430/9,253), with different commit/command context documented in [`docs/coverage-summary-2026-12-02.md`](coverage-summary-2026-12-02.md).
+- `src/autobliteratus/tuning/_96_model_export.py` remains fully covered at **223/223 statements (100%)**, confirmed both by its 54-test focused suite and by this complete-suite run. The repository still contains 84 zero-coverage modules; many are explicitly unavailable prototypes or entrypoint wrappers and require contract maturity review before broad test expansion.
+- This evidence is line/statement execution evidence only. It does not qualify production readiness, backend or accelerator behavior, universal model support, real-model quality/safety, or the report-only delta stage. The full limitation record and complete per-module table are in [`docs/coverage-summary-2026-12-02.md`](coverage-summary-2026-12-02.md).
+
 #### Focused Llama/Qwen2 quantization coverage evidence
 
 - The complete requested fixture/mode slice passed: six Llama cases (`16/1` activation and weight-only int4/int8 plus `32/2` activation int4/int8) and two Qwen2 `16/1` activation int4/int8 cases; result: **8 passed in 18.13s**.
