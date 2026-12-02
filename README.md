@@ -6,7 +6,7 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
 - **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
-- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, and the next 70-test boundary suite now verifies transaction-bound export publication and rollback cleanup. The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
+- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, the boundary suite passed 70 tests, and the full CPU suite passed 510 tests with 18 documented optional skips. The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)

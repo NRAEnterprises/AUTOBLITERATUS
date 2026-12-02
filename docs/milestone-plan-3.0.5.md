@@ -70,6 +70,8 @@ Initial qualification slice completed without promoting the prototype:
 - `PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_model_export_complete.py tests/test_mutation_firewall_and_topology.py tests/test_transaction_failure_integration.py` passed: **70 passed in 4.41s**.
 - `python3 -m py_compile src/autobliteratus/tuning/mutation_transaction.py src/autobliteratus/tuning/_96_model_export.py tests/test_model_export_complete.py` passed; `git diff --check` passed.
 - The integration tests cover active transaction binding, explicit inactive-transaction rejection, model identity and delta output-path contracts from the existing qualification suite, atomic artifact publication, commit evidence, rollback cleanup, exact state restoration, and preservation of the undiscoverable delta prototype.
+- Full repository validation via `make test` passed: **510 passed, 18 skipped in 36.12s**. A repeat with `-rs` confirmed the 18 skips are 17 optional `optimum.quanto` quantization cases and 1 optional `pytest-xdist` telemetry case; no test failures occurred.
+- The full-suite result verifies transaction-bound export stability on the provisioned CPU stack, but does not qualify the unavailable Quanto backend or promote the delta stage.
 - Current implementation status remains **prototype/report-only** for `tuning.delta_weight_export_auto`; the new contract is an export-boundary safety prerequisite, not stage promotion. The next bounded slice must define the explicit delta opt-in/context schema and its transaction-bound publication path before adding any module-level delta `run` entrypoint or firewall registration.
 
 ### M3.2.0 — artifact trust and signing contract

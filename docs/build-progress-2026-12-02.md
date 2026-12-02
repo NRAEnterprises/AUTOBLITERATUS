@@ -61,3 +61,22 @@ passed
 ```
 
 The existing delta tests continue to enforce model-identity SHA-256 binding and output-path protection. The delta module still has no discoverable module-level `run` entrypoint, is absent from `MUTATING_STAGE_IDS`, and remains report-only. This slice is therefore a prerequisite contract, not M3.1.0 completion. The next target is an explicit delta opt-in/context schema and transaction-bound delta publication test before any registry or firewall promotion.
+
+## Full integration-suite stability validation
+
+The repository-defined full CPU suite was run with `make test` from synchronized commit `b09b130a029f484dd7f3e89b37f3343445d5bf11`:
+
+```text
+510 passed, 18 skipped in 36.12s
+```
+
+The first collection attempt was blocked by missing optional `duckdb` and `datasets` packages. Those project-declared extras were provisioned in the sandbox. The second attempt then identified missing declared `transformers` runtime support; `transformers`, `accelerate`, and `peft` were provisioned in the sandbox, and the same full command passed. No environment packages or generated files were committed.
+
+The explicit skip report was:
+
+```text
+SKIPPED [17] tests/test_quantization_integration.py:94: could not import 'optimum.quanto'
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+The result provides full-suite stability evidence for the transaction-bound export boundaries on the provisioned CPU stack. It does not qualify the unavailable Quanto backend, and it does not promote the delta stage; `tuning.delta_weight_export_auto` remains report-only and undiscoverable.
