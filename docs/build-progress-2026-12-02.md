@@ -5,7 +5,7 @@
 - Release line: **v3.0.5** (`3.0.5`).
 - Official repository: `NRAEnterprises/AUTOBLITERATUS`.
 - Branch: `main`.
-- Starting synchronized commit for this documentation workflow: `7679641fa3a4e3b6f6592a0ff109fc63a9d16343`.
+- Starting synchronized commit for this implementation workflow: `5731b42281ee57a4180996bd079e8f0df9e869a0`.
 - Canonical version declarations remain governed by `scripts/bump_version.py` and must pass `make version-check`.
 
 ## New mandatory workflow rules
@@ -42,3 +42,22 @@ PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test
 ```
 
 The matrix covered NumPy delta contracts, tied-weight PyTorch state reload at float32/float16/bfloat16, checksum and baseline binding, cleanup after publication failure, mutation authorization, and transaction rollback. The first run was blocked by missing `torch` and `safetensors`; those declared dependencies were provisioned in the sandbox and the exact rerun passed. The delta export remains report-only and undiscoverable; this evidence does not claim M3.1.0 complete. The next bounded target is to define and test the fail-closed integration contract at the active transaction/export boundary before promoting the stage.
+
+## M3.1.0 transaction/export boundary contract
+
+The next bounded slice defined and tested the fail-closed publication contract without promoting `tuning.delta_weight_export_auto`. The active transaction now accepts only an explicit, existing, non-symlink directory registration outside its checkpoint. The validated full-model exporter registers the output immediately after atomic publication; if registration cannot be performed, the newly published output is removed and the export fails. Transaction commit records the bound artifact, while rollback restores the exact pre-mutation fingerprint and removes each registered artifact, preventing a failed downstream stage from leaving a usable output behind.
+
+Validation evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_model_export_complete.py tests/test_mutation_firewall_and_topology.py tests/test_transaction_failure_integration.py
+70 passed in 4.41s
+
+python3 -m py_compile src/autobliteratus/tuning/mutation_transaction.py src/autobliteratus/tuning/_96_model_export.py tests/test_model_export_complete.py
+passed
+
+git diff --check
+passed
+```
+
+The existing delta tests continue to enforce model-identity SHA-256 binding and output-path protection. The delta module still has no discoverable module-level `run` entrypoint, is absent from `MUTATING_STAGE_IDS`, and remains report-only. This slice is therefore a prerequisite contract, not M3.1.0 completion. The next target is an explicit delta opt-in/context schema and transaction-bound delta publication test before any registry or firewall promotion.

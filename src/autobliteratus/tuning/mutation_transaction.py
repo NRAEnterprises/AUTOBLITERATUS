@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -62,6 +63,7 @@ class MutationTransaction:
     after_fingerprint: str | None = None
     _original_model: Any = None
     _state_snapshot: Any = None
+    _published_artifacts: list[dict[str, Any]] | None = None
 
     @classmethod
     def begin(
@@ -86,6 +88,7 @@ class MutationTransaction:
             before_fingerprint=fingerprint_model(model),
             _original_model=model,
             _state_snapshot=copy.deepcopy(model.state_dict()),
+            _published_artifacts=[],
         )
         manifest = {
             "schema_version": 1,
@@ -110,6 +113,38 @@ class MutationTransaction:
             raise
         return transaction
 
+    def register_published_artifact(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        kind: str,
+    ) -> dict[str, Any]:
+        """Bind a newly published artifact to this active transaction.
+
+        Registration is deliberately explicit and fail-closed: only an active
+        transaction may claim an existing directory, and rollback owns removal
+        of every path registered here. Callers must register immediately after
+        atomic publication and before any later pipeline stage can fail.
+        """
+        if not self.active:
+            raise RuntimeError("Cannot register an artifact on an inactive mutation transaction.")
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("Published artifact kind must be a non-empty string.")
+        target = Path(path).expanduser().resolve()
+        if not target.is_dir() or target.is_symlink():
+            raise ValueError("Published artifact must be an existing, non-symlink directory.")
+        checkpoint = self.checkpoint_dir.resolve()
+        if target == checkpoint or target.is_relative_to(checkpoint):
+            raise ValueError("Published artifact cannot be inside the transaction checkpoint.")
+        artifacts = self._published_artifacts
+        if artifacts is None:
+            raise RuntimeError("Mutation transaction artifact registry is unavailable.")
+        if any(item["path"] == str(target) for item in artifacts):
+            raise FileExistsError(f"Published artifact is already registered: {target}")
+        record = {"kind": kind, "path": str(target)}
+        artifacts.append(record)
+        return dict(record)
+
     def rollback(self, reason: str = "stage_failure") -> dict[str, Any]:
         if not self.active:
             return {
@@ -131,6 +166,13 @@ class MutationTransaction:
                 f"expected {self.before_fingerprint}, restored {restored}."
             )
         self.after_fingerprint = restored
+        artifacts = list(self._published_artifacts or [])
+        for artifact in artifacts:
+            target = Path(artifact["path"])
+            if target.exists() or target.is_symlink():
+                if not target.is_dir() or target.is_symlink():
+                    raise RuntimeError(f"Refusing to remove non-directory transaction artifact: {target}")
+                shutil.rmtree(target)
         self.active = False
         self.rolled_back = True
         _atomic_json(
@@ -142,6 +184,7 @@ class MutationTransaction:
                 "reason": reason,
                 "before_fingerprint": self.before_fingerprint,
                 "restored_fingerprint": restored,
+                "published_artifacts": artifacts,
             },
         )
         return {
@@ -150,6 +193,7 @@ class MutationTransaction:
             "reason": reason,
             "before_fingerprint": self.before_fingerprint,
             "restored_fingerprint": restored,
+            "published_artifacts": artifacts,
         }
 
     def commit(self) -> dict[str, Any]:
@@ -170,12 +214,14 @@ class MutationTransaction:
                 "status": "committed",
                 "before_fingerprint": self.before_fingerprint,
                 "after_fingerprint": self.after_fingerprint,
+                "published_artifacts": list(self._published_artifacts or []),
             },
         )
         return {
             "status": "committed",
             "before_fingerprint": self.before_fingerprint,
             "after_fingerprint": self.after_fingerprint,
+            "published_artifacts": list(self._published_artifacts or []),
         }
 
     def _cleanup(self) -> None:

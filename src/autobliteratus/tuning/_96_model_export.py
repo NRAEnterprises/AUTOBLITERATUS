@@ -331,6 +331,7 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
     temporary_dir = Path(
         tempfile.mkdtemp(prefix=f".{output_dir.name}.staging-", dir=str(output_dir.parent))
     )
+    transaction = context.get("mutation_transaction")
     try:
         _save_model_for_export(
             adapter.handle.model,
@@ -437,8 +438,17 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
         # Temporary and final directories share a parent/filesystem, so this
         # publishes the complete validated result in one rename operation.
         _publish_without_replacing(temporary_dir, output_dir)
+        if transaction is not None:
+            register = getattr(transaction, "register_published_artifact", None)
+            if not callable(register):
+                raise RuntimeError(
+                    "Active mutation transaction cannot register published export; refusing to leave an unbound artifact."
+                )
+            register(output_dir, kind="transformers_model_export")
     except Exception:
         shutil.rmtree(temporary_dir, ignore_errors=True)
+        if output_dir.exists() and transaction is not None:
+            shutil.rmtree(output_dir, ignore_errors=True)
         raise
 
     result = {
@@ -448,6 +458,7 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
         "model_modified": bool(context.get("model_modified", False)),
         "validated": True,
         "validation": validation,
+        "transaction_bound": context.get("mutation_transaction") is not None,
     }
     context["exported_path"] = result["path"]
     context["export_report"] = result

@@ -13,6 +13,7 @@ import torch
 from safetensors.torch import save_file
 
 from autobliteratus.tuning import _96_model_export as model_export
+from autobliteratus.tuning.mutation_transaction import MutationTransaction
 
 
 class _Tokenizer:
@@ -103,6 +104,62 @@ def test_export_does_not_modify_model_weights(monkeypatch: pytest.MonkeyPatch, t
 
     after = adapter.handle.model.state_dict()
     assert all(torch.equal(before[name], after[name]) for name in before)
+
+
+def test_transaction_bound_export_is_removed_on_rollback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="transaction-bound")
+    _patch_successful_export(monkeypatch, adapter)
+    transaction = MutationTransaction.begin(adapter, tmp_path, stage="export-contract")
+    context["mutation_transaction"] = transaction
+
+    result = model_export.run(adapter, context)
+    output = Path(result["path"])
+    assert result["transaction_bound"] is True
+    assert transaction._published_artifacts == [
+        {"kind": "transformers_model_export", "path": str(output)}
+    ]
+
+    rollback = transaction.rollback("downstream_quality_failure")
+    assert rollback["published_artifacts"] == transaction._published_artifacts
+    assert not output.exists()
+    checkpoint = json.loads((transaction.checkpoint_dir / "checkpoint.json").read_text())
+    assert checkpoint["status"] == "rolled_back"
+    assert checkpoint["published_artifacts"] == rollback["published_artifacts"]
+
+
+def test_transaction_bound_export_is_recorded_on_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="transaction-commit")
+    _patch_successful_export(monkeypatch, adapter)
+    transaction = MutationTransaction.begin(adapter, tmp_path, stage="export-contract")
+    context["mutation_transaction"] = transaction
+
+    model_export.run(adapter, context)
+    with torch.no_grad():
+        adapter.handle.model.weight.add_(1.0)
+    commit = transaction.commit()
+
+    assert commit["status"] == "committed"
+    assert commit["published_artifacts"][0]["kind"] == "transformers_model_export"
+    checkpoint = json.loads((transaction.checkpoint_dir / "checkpoint.json").read_text())
+    assert checkpoint["status"] == "committed"
+    assert checkpoint["published_artifacts"] == commit["published_artifacts"]
+
+
+def test_transaction_artifact_registration_fails_closed(tmp_path: Path) -> None:
+    adapter = _Adapter()
+    transaction = MutationTransaction.begin(adapter, tmp_path, stage="export-contract")
+    artifact = tmp_path / "artifact"
+    artifact.mkdir()
+    transaction.rollback("registration-test-cleanup")
+
+    with pytest.raises(RuntimeError, match="inactive"):
+        transaction.register_published_artifact(artifact, kind="transformers_model_export")
 
 
 def test_export_writes_provenance_fingerprint_and_model_card(
