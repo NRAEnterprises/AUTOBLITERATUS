@@ -172,3 +172,11 @@ The exact aggregate result is **9,289 statements measured, 5,688 covered, 3,601 
 `src/autobliteratus/tuning/_96_model_export.py` is fully covered at **223/223 statements (100%)** in both the focused 54-test suite and this repository-wide run. The report identifies 84 zero-coverage modules and the largest residual missed-statement pools, including model inventory, telemetry spool/store, KV-cache tuning, pipeline, and prototype tuning surfaces: [`docs/coverage-summary-2026-12-02.md`](coverage-summary-2026-12-02.md).
 
 This is line/statement execution evidence only. It is not production-readiness certification, backend or accelerator qualification, universal model-support certification, real-model quality/safety evidence, or promotion of the report-only delta stage. The optional `pytest-xdist` test was skipped and is recorded as skipped, not passed.
+
+## Targeted testing plan for >70% aggregate coverage
+
+Using the repository-wide baseline of 5,688/9,289 statements (61.23%), the first integer result strictly above 70% is 6,503 covered statements. The plan therefore requires **815 additional covered statements** mathematically and targets **900 newly covered statements** for a denominator and partial-closure buffer.
+
+The targeted plan prioritizes the largest mature missed-statement pools: `core/model_inventory.py`, telemetry spool/store/plugin, `_41_kv_cache_auto_tuning.py`, core module/capability/probe/loader/architecture paths, `pipeline.py`, transaction/firewall controls, and report-only delta contracts. It requires focused tests followed by a complete JSON coverage run after each phase, re-ranking from fresh results, and explicit contract-maturity review before touching unavailable prototypes.
+
+The full phase breakdown, test themes, contribution gates, exact commands, stopping rules, and qualification limitations are recorded in [`docs/coverage-testing-plan-70pct-2026-12-02.md`](coverage-testing-plan-70pct-2026-12-02.md). This is a testing plan, not evidence that the >70% target has already been achieved; coverage remains separate from production readiness, backend/accelerator qualification, universal model support, real-model quality/safety, and delta-stage promotion.

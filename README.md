@@ -12,6 +12,7 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
 - **Hardware evaluation matrix:** [benchmarks/hardware-matrix.md](benchmarks/hardware-matrix.md)
 - **Latest build progress and validation limits:** [docs/build-progress-2026-12-02.md](docs/build-progress-2026-12-02.md)
+- **Targeted coverage improvement plan:** [docs/coverage-testing-plan-70pct-2026-12-02.md](docs/coverage-testing-plan-70pct-2026-12-02.md)
 - **Milestone and commit operating rules:** [docs/milestone-plan-3.0.5.md](docs/milestone-plan-3.0.5.md)
 - **Remaining pipeline toolchains and handoff gates:** [docs/toolchain-handoff-2026-11-22.md](docs/toolchain-handoff-2026-11-22.md)
 - **Pipeline telemetry database design and measurable build plan:** [docs/pipeline-observability-database-plan.md](docs/pipeline-observability-database-plan.md)

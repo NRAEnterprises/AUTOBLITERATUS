@@ -84,6 +84,13 @@ Initial qualification slice completed without promoting the prototype:
 - `src/autobliteratus/tuning/_96_model_export.py` remains fully covered at **223/223 statements (100%)**, confirmed both by its 54-test focused suite and by this complete-suite run. The repository still contains 84 zero-coverage modules; many are explicitly unavailable prototypes or entrypoint wrappers and require contract maturity review before broad test expansion.
 - This evidence is line/statement execution evidence only. It does not qualify production readiness, backend or accelerator behavior, universal model support, real-model quality/safety, or the report-only delta stage. The full limitation record and complete per-module table are in [`docs/coverage-summary-2026-12-02.md`](coverage-summary-2026-12-02.md).
 
+#### Targeted plan to exceed 70% aggregate coverage
+
+- The baseline is **5,688/9,289 statements (61.23%)**. Strictly exceeding 70% requires at least **6,503 covered statements**, or **815 additional covered statements** at the current denominator.
+- The targeted plan sets a safer execution goal of **900 newly covered statements** and prioritizes the largest mature missed-statement pools: model inventory, telemetry spool/store/plugin, KV-cache tuning, core discovery/loader/capability/probe paths, pipeline failure handling, transaction/firewall controls, and report-only delta contracts.
+- The plan is staged with focused tests, complete-suite JSON measurements after every phase, adaptive re-ranking when the denominator changes, and explicit deferral of unavailable prototypes whose operational contracts are not mature. It does not lower thresholds, exclude lines, or promote the delta stage.
+- The complete execution and acceptance rules are recorded in [`docs/coverage-testing-plan-70pct-2026-12-02.md`](coverage-testing-plan-70pct-2026-12-02.md). Passing the target would raise a line-coverage measurement only; it would not establish production readiness, backend/accelerator qualification, universal model support, or real-model quality/safety.
+
 #### Focused Llama/Qwen2 quantization coverage evidence
 
 - The complete requested fixture/mode slice passed: six Llama cases (`16/1` activation and weight-only int4/int8 plus `32/2` activation int4/int8) and two Qwen2 `16/1` activation int4/int8 cases; result: **8 passed in 18.13s**.
