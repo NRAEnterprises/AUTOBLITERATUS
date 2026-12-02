@@ -1,3 +1,98 @@
+# Build Progress — 2026-12-02
+
+## Current release and repository state
+
+- Release line: **v3.0.5** (`3.0.5`).
+- Official repository: `NRAEnterprises/AUTOBLITERATUS`.
+- Branch: `main`.
+- Starting synchronized commit for this implementation workflow: `5731b42281ee57a4180996bd079e8f0df9e869a0`.
+- Canonical version declarations remain governed by `scripts/bump_version.py` and must pass `make version-check`.
+
+## New mandatory workflow rules
+
+1. If more than one hour has elapsed since the last workflow being performed, synchronize with the official repository immediately before continuing.
+2. Synchronize with the official repository before every build target.
+3. Push the workflow commit at the end of every workflow after validation.
+4. Always update `README.md`, canonical versioning/release evidence, and this dated build-progress record during the workflow.
+
+## This workflow
+
+- Updated the reusable `github-milestone-sync` skill with the timing sync gate, end-of-workflow push requirement, and documentation/version/build-progress update requirement.
+- Added the mandates to `docs/milestone-plan-3.0.5.md`.
+- Updated `README.md` with the current release line, workflow rules, and links to this record and the milestone plan.
+- Preserved the current application version at the user-authorized `3.0.5`; no release increment was requested by this documentation-only workflow.
+
+## Validation to record before commit
+
+- `git fetch origin main` and local/remote divergence check.
+- `make version-check`.
+- Focused version tests when available.
+- `git diff --check`.
+- Post-push equality of local `HEAD` and `origin/main`, zero divergence, and clean worktree.
+
+A failed, skipped, or environment-blocked check must remain explicitly recorded as such and must not be represented as passing.
+
+## M3.1.0 initial qualification slice
+
+The first logical target after the completed M3.0.5 synchronization milestone is M3.1.0, delta-artifact integration and qualification. The initial bounded slice ran the real PyTorch tiny-model matrix and its supporting artifact/firewall contracts:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_mutation_firewall_and_topology.py
+18 passed in 2.51s
+```
+
+The matrix covered NumPy delta contracts, tied-weight PyTorch state reload at float32/float16/bfloat16, checksum and baseline binding, cleanup after publication failure, mutation authorization, and transaction rollback. The first run was blocked by missing `torch` and `safetensors`; those declared dependencies were provisioned in the sandbox and the exact rerun passed. The delta export remains report-only and undiscoverable; this evidence does not claim M3.1.0 complete. The next bounded target is to define and test the fail-closed integration contract at the active transaction/export boundary before promoting the stage.
+
+## M3.1.0 transaction/export boundary contract
+
+The next bounded slice defined and tested the fail-closed publication contract without promoting `tuning.delta_weight_export_auto`. The active transaction now accepts only an explicit, existing, non-symlink directory registration outside its checkpoint. The validated full-model exporter registers the output immediately after atomic publication; if registration cannot be performed, the newly published output is removed and the export fails. Transaction commit records the bound artifact, while rollback restores the exact pre-mutation fingerprint and removes each registered artifact, preventing a failed downstream stage from leaving a usable output behind.
+
+Validation evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_model_export_complete.py tests/test_mutation_firewall_and_topology.py tests/test_transaction_failure_integration.py
+70 passed in 4.41s
+
+python3 -m py_compile src/autobliteratus/tuning/mutation_transaction.py src/autobliteratus/tuning/_96_model_export.py tests/test_model_export_complete.py
+passed
+
+git diff --check
+passed
+```
+
+The existing delta tests continue to enforce model-identity SHA-256 binding and output-path protection. The delta module still has no discoverable module-level `run` entrypoint, is absent from `MUTATING_STAGE_IDS`, and remains report-only. This slice is therefore a prerequisite contract, not M3.1.0 completion. The next target is an explicit delta opt-in/context schema and transaction-bound delta publication test before any registry or firewall promotion.
+
+## Full integration-suite stability validation
+
+The repository-defined full CPU suite was run with `make test` from synchronized commit `b09b130a029f484dd7f3e89b37f3343445d5bf11`:
+
+```text
+510 passed, 18 skipped in 36.12s
+```
+
+The first collection attempt was blocked by missing optional `duckdb` and `datasets` packages. Those project-declared extras were provisioned in the sandbox. The second attempt then identified missing declared `transformers` runtime support; `transformers`, `accelerate`, and `peft` were provisioned in the sandbox, and the same full command passed. No environment packages or generated files were committed.
+
+The explicit skip report was:
+
+```text
+SKIPPED [17] tests/test_quantization_integration.py:94: could not import 'optimum.quanto'
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+The result provides full-suite stability evidence for the transaction-bound export boundaries on the provisioned CPU stack. It does not qualify the unavailable Quanto backend, and it does not promote the delta stage; `tuning.delta_weight_export_auto` remains report-only and undiscoverable.
+
+## Optional Optimum Quanto constraint validation
+
+The optional backend constraints were tested directly rather than left as skips. The target suite covered `tests/test_quantization_compat.py` and all 17 parameterized cases in `tests/test_quantization_integration.py`, including Llama, Mistral, Qwen2, GPT-NeoX, and GPT-2-shaped fixtures; int4/int8 activation and weight-only modes; calibration; model export/reload; inference and generation; sharded output; source preservation; and the expected fail-closed unsupported GPT-2 weight behavior.
+
+The first run after installing the Python packages reached the Quanto backend but failed five int4 cases while compiling `quanto_cpp`: the sandbox did not have `/usr/include/python3.12/Python.h`. This matches the repository’s documented requirement for matching Python development headers and a C++ toolchain. After installing `python3.12-dev` and confirming `build-essential`, the same target passed:
+
+```text
+make test-quantization
+21 passed in 40.24s
+```
+
+The successful environment was CPU-only with `cuda_available=False` and reported versions `torch=2.15.0+cu132`, `transformers=5.25.0`, `accelerate=1.16.0`, `peft=0.22.0`, `optimum-quanto=0.2.7`, `safetensors=0.8.0`, and `ninja=1.13.2`. The result qualifies the exact CPU/native-build combination only; it does not qualify CUDA, XPU, MPS, HPU, NPU, or general production quality. The delta stage remains report-only and undiscoverable.
 
 ## Focused Llama/Qwen2 int4/int8 coverage review
 
