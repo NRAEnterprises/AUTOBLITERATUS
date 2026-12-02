@@ -80,3 +80,16 @@ SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
 ```
 
 The result provides full-suite stability evidence for the transaction-bound export boundaries on the provisioned CPU stack. It does not qualify the unavailable Quanto backend, and it does not promote the delta stage; `tuning.delta_weight_export_auto` remains report-only and undiscoverable.
+
+## Optional Optimum Quanto constraint validation
+
+The optional backend constraints were tested directly rather than left as skips. The target suite covered `tests/test_quantization_compat.py` and all 17 parameterized cases in `tests/test_quantization_integration.py`, including Llama, Mistral, Qwen2, GPT-NeoX, and GPT-2-shaped fixtures; int4/int8 activation and weight-only modes; calibration; model export/reload; inference and generation; sharded output; source preservation; and the expected fail-closed unsupported GPT-2 weight behavior.
+
+The first run after installing the Python packages reached the Quanto backend but failed five int4 cases while compiling `quanto_cpp`: the sandbox did not have `/usr/include/python3.12/Python.h`. This matches the repository’s documented requirement for matching Python development headers and a C++ toolchain. After installing `python3.12-dev` and confirming `build-essential`, the same target passed:
+
+```text
+make test-quantization
+21 passed in 40.24s
+```
+
+The successful environment was CPU-only with `cuda_available=False` and reported versions `torch=2.15.0+cu132`, `transformers=5.25.0`, `accelerate=1.16.0`, `peft=0.22.0`, `optimum-quanto=0.2.7`, `safetensors=0.8.0`, and `ninja=1.13.2`. The result qualifies the exact CPU/native-build combination only; it does not qualify CUDA, XPU, MPS, HPU, NPU, or general production quality. The delta stage remains report-only and undiscoverable.
