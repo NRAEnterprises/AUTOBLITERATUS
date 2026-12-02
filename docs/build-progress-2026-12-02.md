@@ -31,3 +31,14 @@
 - Post-push equality of local `HEAD` and `origin/main`, zero divergence, and clean worktree.
 
 A failed, skipped, or environment-blocked check must remain explicitly recorded as such and must not be represented as passing.
+
+## M3.1.0 initial qualification slice
+
+The first logical target after the completed M3.0.5 synchronization milestone is M3.1.0, delta-artifact integration and qualification. The initial bounded slice ran the real PyTorch tiny-model matrix and its supporting artifact/firewall contracts:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_mutation_firewall_and_topology.py
+18 passed in 2.51s
+```
+
+The matrix covered NumPy delta contracts, tied-weight PyTorch state reload at float32/float16/bfloat16, checksum and baseline binding, cleanup after publication failure, mutation authorization, and transaction rollback. The first run was blocked by missing `torch` and `safetensors`; those declared dependencies were provisioned in the sandbox and the exact rerun passed. The delta export remains report-only and undiscoverable; this evidence does not claim M3.1.0 complete. The next bounded target is to define and test the fail-closed integration contract at the active transaction/export boundary before promoting the stage.

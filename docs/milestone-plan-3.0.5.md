@@ -60,6 +60,14 @@ Validation evidence for this implementation:
 - Add exact reconstruction, tamper detection, output-path protection, rollback, and export/reload evidence.
 - Acceptance: focused tests pass; optional real-tensor result is recorded; unavailable/prototype status is preserved until all gates pass.
 
+Initial qualification slice completed without promoting the prototype:
+
+- `PYTHONPATH=src python3 -m pytest -q tests/test_delta_weight_export.py tests/test_delta_weight_export_torch.py tests/test_mutation_firewall_and_topology.py` passed: **18 passed in 2.51s**.
+- The matrix covered NumPy artifact contracts, real PyTorch tiny tied-weight models at float32/float16/bfloat16, exact state reload, checksum and baseline binding, post-publication cleanup, mutation authorization, and transaction rollback.
+- The first attempt was environment-blocked because `torch` and `safetensors` were absent. The declared dependencies were provisioned in the sandbox, then the same command passed. No dependency artifacts were committed.
+- Current implementation status remains **prototype/report-only**: `delta_weight_export_auto_tuning.py` has no discoverable module-level `run` entrypoint, and `mutation_firewall.py` does not include the delta stage in `MUTATING_STAGE_IDS`.
+- Next bounded slice: define the integration contract for producing a delta artifact from the active transactional pipeline only after the transaction and export boundaries are explicit; add fail-closed tests before any stage promotion or registry enablement.
+
 ### M3.2.0 — artifact trust and signing contract
 
 - Define signing algorithm, key custody, trust-root provisioning, rotation, revocation, and verification behavior.
