@@ -308,6 +308,20 @@ def test_export_removes_staging_after_validation_failure(
     assert not Path(context["output_dir"]).exists()
 
 
+def test_export_removes_published_output_when_transaction_cannot_register(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="unbound-transaction")
+    _patch_successful_export(monkeypatch, adapter)
+    context["mutation_transaction"] = SimpleNamespace(register_published_artifact=None)
+
+    with pytest.raises(RuntimeError, match="cannot register published export"):
+        model_export.run(adapter, context)
+
+    assert not Path(context["output_dir"]).exists()
+
+
 @pytest.mark.parametrize(
     ("files", "message"),
     [

@@ -19,12 +19,12 @@ The focused export unit-test file now covers the path-protection cases described
 
 ```text
 PYTHONPATH=src python3 -m pytest -q tests/test_model_export_complete.py --cov=autobliteratus.tuning._96_model_export --cov-report=term-missing
-53 passed in 9.27s
-_96_model_export.py: 221/223 statements, 99% coverage
-Remaining in this unit target: lines 444 and 451
+54 passed in 9.04s
+_96_model_export.py: 223/223 statements, 100% coverage
+Remaining in this unit target: none
 ```
 
-The added tests cover source nested under the output directory and existing symlink output targets, alongside the pre-existing tests for nested output inside the source, exact source equality, local repository IDs, exact file equality, and existing-directory sentinel preservation. Lines 444 and 451 remain the active-transaction registration-failure and published-output cleanup branches.
+The added tests cover source nested under the output directory and existing symlink output targets, alongside the pre-existing tests for nested output inside the source, exact source equality, local repository IDs, exact file equality, and existing-directory sentinel preservation. The final failure-injection test covers the active-transaction registration failure at line 444 and removes the already-published output at line 451.
 
 ## 1. `_96_model_export.py`
 

@@ -134,5 +134,13 @@ Validation:
 PYTHONPATH=src python3 -m pytest -q tests/test_model_export_complete.py --cov=autobliteratus.tuning._96_model_export --cov-report=term-missing
 53 passed in 9.27s
 _96_model_export.py: 221/223 statements, 99% coverage
-Missing only lines 444 and 451 in this unit target (transaction registration failure and published-output cleanup).
+The intermediate run missed only lines 444 and 451 in this unit target (transaction registration failure and published-output cleanup); the final rerun below closes both.
+
+The final transaction failure-injection test supplied an active transaction object without a callable registration hook, verified the fail-closed error after publication, and asserted that the published output was removed. The complete rerun passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_model_export_complete.py --cov=autobliteratus.tuning._96_model_export --cov-report=term-missing
+54 passed in 9.04s
+_96_model_export.py: 223/223 statements, 100% coverage
+```
 ```
