@@ -138,6 +138,8 @@ The dated [Llama/Qwen2 coverage review](docs/coverage-llama-qwen2-2026-12-02.md)
 
 The [export and pipeline uncovered-line breakdown](docs/coverage-breakdown-export-pipeline-2026-12-02.md) maps every missed line range to its branch condition, why the selected cases miss it, and a minimal test or fault-injection scenario. It prioritizes transaction failure closure, standard non-Quanto tensor verification, qmap integrity, and pipeline validation before lower-value platform fallbacks.
 
+The focused export unit-test follow-up now passes **53 tests** and reaches **99% line coverage (221/223)** for `_96_model_export.py`. The overlap and existing-output protections are covered, including nested source/output paths, exact source equality, existing directories, and existing symlink outputs; only transaction-registration failure cleanup lines remain outside this unit target.
+
 ## Project checks
 
 Every build workflow follows the repository operating rules: if more than one hour

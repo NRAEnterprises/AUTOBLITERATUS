@@ -123,3 +123,16 @@ The full analysis and exact missing-line ranges are in [`docs/coverage-llama-qwe
 The follow-on review maps every remaining missed line in `_96_model_export.py` and `pipeline.py` to its branch condition, why the eight selected successful Quanto cases cannot reach it, and a minimal deterministic test or fault-injection scenario: [`docs/coverage-breakdown-export-pipeline-2026-12-02.md`](coverage-breakdown-export-pipeline-2026-12-02.md).
 
 The breakdown confirms that the 89 export misses are concentrated in path disjointness, atomic-publication fallback/error handling, standard non-Quanto state-dict comparison, malformed qmap validation, resource preflight, runtime-import fallback, and transaction registration cleanup. The 100 pipeline misses are concentrated in invalid-input contracts, evaluation/dependency/audit options, plan-only behavior, topology validation, dispatch guards, audit-finalization failure, and transaction rollback/commit-failure handling. The recommended next tests prioritize fail-closed transaction/export behavior and standard export correctness over adding more successful tiny model fixtures.
+
+## Model-export overlap and existing-output unit tests
+
+The requested focused tests were added to `tests/test_model_export_complete.py`. The new cases cover a source directory nested under the requested output path and an existing symlink output target, while retaining the existing tests for output-inside-source, exact source equality, non-local repository IDs, exact file equality, and existing-directory sentinel preservation.
+
+Validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_model_export_complete.py --cov=autobliteratus.tuning._96_model_export --cov-report=term-missing
+53 passed in 9.27s
+_96_model_export.py: 221/223 statements, 99% coverage
+Missing only lines 444 and 451 in this unit target (transaction registration failure and published-output cleanup).
+```

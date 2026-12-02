@@ -227,6 +227,28 @@ def test_export_refuses_existing_output_without_replacing_sentinel(
     assert sentinel.read_text(encoding="utf-8") == "do not replace"
 
 
+def test_export_refuses_existing_symlink_output_without_replacing_target(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path)
+    target = tmp_path / "existing-target"
+    target.mkdir()
+    sentinel = target / "keep.txt"
+    sentinel.write_text("do not replace", encoding="utf-8")
+    output = Path(context["output_dir"])
+    output.symlink_to(target, target_is_directory=True)
+    save = Mock(side_effect=AssertionError("must fail before saving"))
+    monkeypatch.setattr(model_export, "_save_model_for_export", save)
+
+    with pytest.raises(FileExistsError, match="never overwritten"):
+        model_export.run(adapter, context)
+
+    save.assert_not_called()
+    assert output.is_symlink()
+    assert sentinel.read_text(encoding="utf-8") == "do not replace"
+
+
 def test_export_rejects_insufficient_free_space(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     adapter = _Adapter()
     context = _context(tmp_path)
@@ -518,6 +540,14 @@ def test_validate_disjoint_paths_allows_nonexistent_repository_id_and_rejects_fi
 
     with pytest.raises(ValueError, match="must not be the source model path"):
         model_export._validate_disjoint_paths(str(source_file), source_file)
+
+
+def test_validate_disjoint_paths_rejects_source_nested_under_output(tmp_path: Path) -> None:
+    source = tmp_path / "source-model"
+    source.mkdir()
+
+    with pytest.raises(ValueError, match="overlaps source model directory"):
+        model_export._validate_disjoint_paths(str(source), tmp_path)
 
 
 def test_tensor_matches_saved_slice_handles_scalar_and_value_mismatch() -> None:
