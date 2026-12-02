@@ -136,6 +136,8 @@ autobliteratus --config configs/run-plan.example.yaml --plan-only
 
 The dated [Llama/Qwen2 coverage review](docs/coverage-llama-qwen2-2026-12-02.md) records all eight requested tiny-fixture cases: six Llama cases (activation and weight-only modes, including the 32/2 fixture) and two Qwen2 activation cases. All 8 passed in 18.13 seconds. The targeted line coverage is 72% for calibrated quantization, 60% for Quanto-aware export, and 53% for the pipeline (60% across those three modules). The report identifies the remaining malformed-input, unsupported-map, export-validation, and transaction rollback branches; this is focused positive-path evidence, not repository-wide or production qualification.
 
+The [export and pipeline uncovered-line breakdown](docs/coverage-breakdown-export-pipeline-2026-12-02.md) maps every missed line range to its branch condition, why the selected cases miss it, and a minimal test or fault-injection scenario. It prioritizes transaction failure closure, standard non-Quanto tensor verification, qmap integrity, and pipeline validation before lower-value platform fallbacks.
+
 ## Project checks
 
 Every build workflow follows the repository operating rules: if more than one hour
