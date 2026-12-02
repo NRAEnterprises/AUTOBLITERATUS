@@ -6,7 +6,7 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
 - **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
-- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, the boundary suite passed 70 tests, the full CPU suite passed 510 tests with 18 documented optional skips, and direct Optimum Quanto validation passed 21 compatibility/integration cases after the documented native-build prerequisites were installed. The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
+- **Current build target:** M3.1.0 delta-artifact integration and qualification; the initial real-tensor qualification slice passed 18 focused tests, the boundary suite passed 70 tests, the full CPU suite passed 510 tests with 18 documented optional skips, direct Optimum Quanto validation passed 21 compatibility/integration cases after the documented native-build prerequisites were installed, and the focused Llama/Qwen2 coverage slice passed all 8 int4/int8 cases with 72% coverage of calibrated quantization. The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
@@ -131,6 +131,10 @@ pipeline.
 ```bash
 autobliteratus --config configs/run-plan.example.yaml --plan-only
 ```
+
+## Focused Llama/Qwen2 quantization coverage
+
+The dated [Llama/Qwen2 coverage review](docs/coverage-llama-qwen2-2026-12-02.md) records all eight requested tiny-fixture cases: six Llama cases (activation and weight-only modes, including the 32/2 fixture) and two Qwen2 activation cases. All 8 passed in 18.13 seconds. The targeted line coverage is 72% for calibrated quantization, 60% for Quanto-aware export, and 53% for the pipeline (60% across those three modules). The report identifies the remaining malformed-input, unsupported-map, export-validation, and transaction rollback branches; this is focused positive-path evidence, not repository-wide or production qualification.
 
 ## Project checks
 

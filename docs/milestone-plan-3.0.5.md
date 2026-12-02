@@ -76,6 +76,12 @@ Initial qualification slice completed without promoting the prototype:
 - The full-suite result verifies transaction-bound export stability on the provisioned CPU stack, while the Quanto result qualifies only this exact CPU/native-build environment and does not promote the delta stage.
 - Current implementation status remains **prototype/report-only** for `tuning.delta_weight_export_auto`; the new contract is an export-boundary safety prerequisite, not stage promotion. The next bounded slice must define the explicit delta opt-in/context schema and its transaction-bound publication path before adding any module-level delta `run` entrypoint or firewall registration.
 
+#### Focused Llama/Qwen2 quantization coverage evidence
+
+- The complete requested fixture/mode slice passed: six Llama cases (`16/1` activation and weight-only int4/int8 plus `32/2` activation int4/int8) and two Qwen2 `16/1` activation int4/int8 cases; result: **8 passed in 18.13s**.
+- Exact command and line-level missing-line analysis are recorded in [`docs/coverage-llama-qwen2-2026-12-02.md`](coverage-llama-qwen2-2026-12-02.md). Targeted coverage is `_97_calibrated_quantization.py` **72%** (84/116), `_96_model_export.py` **60%** (134/223), and `pipeline.py` **53%** (114/214), for **60%** across 553 measured statements.
+- This is targeted positive-path evidence, not a repository-wide result or production/backend qualification. Uncovered behavior includes malformed calibration formats, missing Quanto, unsupported qmaps, standard non-Quanto tensor verification, invalid pipeline inputs, and transaction rollback/commit-failure paths. The delta stage remains report-only and undiscoverable.
+
 ### M3.2.0 — artifact trust and signing contract
 
 - Define signing algorithm, key custody, trust-root provisioning, rotation, revocation, and verification behavior.
