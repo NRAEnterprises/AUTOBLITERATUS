@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:autobliteratus:mutation-journal-event:2",
+  "title": "AUTOBLITERATUS Mutation Journal Event v2",
+  "description": "Draft schema for one immutable JSONL journal record. The event hash is SHA-256 over canonical JSON with event_sha256 omitted; it detects accidental change but is not an authenticated signature.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "transaction_id",
+    "sequence",
+    "event_id",
+    "event_type",
+    "recorded_at",
+    "owner_id",
+    "from_status",
+    "to_status",
+    "payload",
+    "previous_event_sha256",
+    "event_sha256"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "transaction_id": {"$ref": "#/$defs/id"},
+    "sequence": {"type": "integer", "minimum": 1},
+    "event_id": {"$ref": "#/$defs/id"},
+    "event_type": {
+      "enum": [
+        "armed",
+        "heartbeat",
+        "mutation_started",
+        "mutation_finished",
+        "artifact_intent",
+        "artifact_published",
+        "artifact_validated",
+        "commit_requested",
+        "committed",
+        "rollback_requested",
+        "snapshot_restored",
+        "rollback_verified",
+        "artifact_quarantined",
+        "rolled_back",
+        "recovery_classified"
+      ]
+    },
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "owner_id": {"$ref": "#/$defs/id"},
+    "from_status": {"type": ["string", "null"]},
+    "to_status": {"type": ["string", "null"]},
+    "payload": {"type": "object"},
+    "previous_event_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "event_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

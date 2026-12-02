@@ -19,6 +19,8 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 - **Remaining pipeline toolchains and handoff gates:** [docs/toolchain-handoff-2026-11-22.md](docs/toolchain-handoff-2026-11-22.md)
 - **Pipeline telemetry database design and measurable build plan:** [docs/pipeline-observability-database-plan.md](docs/pipeline-observability-database-plan.md)
 - **Model inventory database v1, graph capture, probe contract, and qualification limits:** [docs/model-inventory-database-v1.md](docs/model-inventory-database-v1.md)
+- **Mutation transaction recovery manifest v2 (draft; no runtime recovery implementation):** [docs/mutation-transaction-recovery-manifest-v2.md](docs/mutation-transaction-recovery-manifest-v2.md); [manifest schema](docs/schemas/mutation-checkpoint-manifest-v2.schema.json); [journal event schema](docs/schemas/mutation-journal-event-v2.schema.json)
+- **Discovery-first implementation plan and UTER design:** [docs/discovery-first-pipeline-and-firewall-implementation-plan-v1.md](docs/discovery-first-pipeline-and-firewall-implementation-plan-v1.md) and [docs/model-target-evidence-record-and-deterministic-fixture-v1.md](docs/model-target-evidence-record-and-deterministic-fixture-v1.md). Their related implementation files remain outside this committed target and are not claimed as validated.
 - **Dated audit and benchmark evidence:** [docs/](docs/)
 
 AUTOBLITERATUS is meant to coordinate many tuning strategies behind a single execution model, including:

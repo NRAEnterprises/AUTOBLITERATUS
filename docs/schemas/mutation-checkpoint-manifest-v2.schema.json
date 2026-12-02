@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:autobliteratus:mutation-checkpoint-manifest:2",
+  "title": "AUTOBLITERATUS Mutation Checkpoint Manifest v2",
+  "description": "Draft on-disk manifest projection for a mutation transaction. The append-only journal is authoritative; this schema does not itself guarantee fsync or state-machine correctness.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "transaction_id",
+    "stage",
+    "status",
+    "created_at",
+    "updated_at",
+    "owner",
+    "model",
+    "checkpoint",
+    "journal_head",
+    "published_artifacts"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "transaction_id": {"$ref": "#/$defs/id"},
+    "stage": {"type": "string", "minLength": 1},
+    "status": {
+      "type": "string",
+      "enum": [
+        "armed",
+        "mutation_started",
+        "mutation_finished",
+        "commit_requested",
+        "committed",
+        "rollback_requested",
+        "rolled_back",
+        "recovery_required",
+        "abandoned_clean",
+        "abandoned_conflict",
+        "abandoned_unverified"
+      ]
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "owner": {"$ref": "#/$defs/owner"},
+    "model": {"$ref": "#/$defs/model"},
+    "checkpoint": {"$ref": "#/$defs/checkpoint"},
+    "journal_head": {"$ref": "#/$defs/journalHead"},
+    "published_artifacts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/artifact"},
+      "uniqueItems": true
+    },
+    "recovery": {"$ref": "#/$defs/recovery"},
+    "extensions": {"type": "object"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "committed"}}, "required": ["status"]},
+      "then": {"properties": {"model": {"required": ["after_fingerprint"]}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "rolled_back"}}, "required": ["status"]},
+      "then": {"properties": {"model": {"required": ["restored_fingerprint"]}}}
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner_id", "host_id", "boot_id", "pid", "process_start_token", "started_at"],
+      "properties": {
+        "owner_id": {"$ref": "#/$defs/id"},
+        "host_id": {"$ref": "#/$defs/sha256"},
+        "boot_id": {"type": "string", "minLength": 1},
+        "pid": {"type": "integer", "minimum": 1},
+        "process_start_token": {"type": "string", "minLength": 1},
+        "started_at": {"type": "string", "format": "date-time"},
+        "heartbeat_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fingerprint_algorithm", "before_fingerprint"],
+      "properties": {
+        "model_revision": {"type": ["string", "null"]},
+        "source_identity": {"type": ["string", "null"]},
+        "fingerprint_algorithm": {"const": "sha256-state-dict-v1"},
+        "before_fingerprint": {"$ref": "#/$defs/sha256"},
+        "after_fingerprint": {"$ref": "#/$defs/sha256"},
+        "restored_fingerprint": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relative_path", "format", "sha256", "size_bytes"],
+      "properties": {
+        "relative_path": {"const": "state.pt"},
+        "format": {"const": "torch-state-dict-v1"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size_bytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "journalHead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relative_path", "format", "hash_algorithm", "last_sequence", "last_event_sha256"],
+      "properties": {
+        "relative_path": {"const": "journal.jsonl"},
+        "format": {"const": "autobliteratus.mutation-journal/v2"},
+        "hash_algorithm": {"const": "sha256-canonical-json-v1"},
+        "last_sequence": {"type": "integer", "minimum": 1},
+        "last_event_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "kind", "relative_path", "state"],
+      "properties": {
+        "artifact_id": {"$ref": "#/$defs/id"},
+        "kind": {"type": "string", "minLength": 1},
+        "relative_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(?:/|$)).+$"
+        },
+        "state": {"enum": ["intent", "published", "validated", "quarantined"]},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"state": {"const": "validated"}}, "required": ["state"]},
+          "then": {"required": ["sha256"]}
+        }
+      ]
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disposition", "checked_at", "reason"],
+      "properties": {
+        "disposition": {"enum": ["pending", "abandoned_clean", "abandoned_conflict", "abandoned_unverified"]},
+        "checked_at": {"type": "string", "format": "date-time"},
+        "observed_fingerprint": {"$ref": "#/$defs/sha256"},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

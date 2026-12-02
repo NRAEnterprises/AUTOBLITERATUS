@@ -53,7 +53,10 @@ def require_mutation_authorized(stage_id: str, context: dict[str, Any]) -> None:
             f"{stage_id} received an invalid mapping capability; no mutation was applied."
         ) from exc
     proposal = context.get("topology_proposal_report")
-    if proposal is not None and proposal.get("validated") is not True:
+    if proposal is not None and (
+        not isinstance(proposal, dict)
+        or proposal.get("validated") is not True
+    ):
         raise MutationAuthorizationError(
             f"{stage_id} received an invalid topology proposal; no mutation was applied."
         )

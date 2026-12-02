@@ -242,3 +242,32 @@ SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
 ```
 
 Compared with the Phase 1 result, aggregate coverage gained **77 covered statements and 0.8289 percentage points**, from 62.1165% to 62.9454%. The three-module Phase B gate requires 265 newly covered statements and remains **not yet met**; this workflow completed the telemetry-spool-focused slice only. Exact evidence and remaining missed-line groups are in [`docs/coverage-phase2-telemetry-spool-2026-12-02.md`](coverage-phase2-telemetry-spool-2026-12-02.md).
+
+
+## Mutation checkpoint v2 draft and firewall-test portability
+
+This bounded safety slice drafted a v2 checkpoint manifest schema, a separate journal-event schema, and the fsync/order/recovery contract in [`docs/mutation-transaction-recovery-manifest-v2.md`](mutation-transaction-recovery-manifest-v2.md). It also checked in the discovery-first implementation plan and its companion UTER design specification. Both documents now state explicitly that their related fixture/schema/validator implementation files remain in a separate uncommitted worktree and are not validated or included in this slice. No runtime recovery scanner, journal writer, artifact sidecar, or manifest migration is claimed.
+
+The malformed topology-proposal firewall regressions were moved into `tests/test_mutation_firewall_guard.py`, which has no module-level PyTorch import. The narrow source guard now type-checks the optional proposal before calling `.get`; no broader stage-ID permission change was included. The new cases cover no proposal (`None` or absent key), validated dictionary, false/missing flag, string, list, truthy non-boolean, and preserve the earlier gate's error precedence.
+
+Validation results:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_mutation_firewall_guard.py
+9 passed in 0.01s
+
+ruff check src/autobliteratus/tuning/mutation_firewall.py tests/test_mutation_firewall_guard.py
+All checks passed!
+
+make version-check
+version consistent: 3.0.5
+
+git diff --check
+passed
+```
+
+The first Ruff invocation reported `SIM102` for the nested type-check condition. The guard was flattened without changing semantics, then Ruff was rerun successfully as recorded above; the first lint attempt is recorded as failed and corrected, not as a pass.
+
+The two Draft 2020-12 schema files pass `Draft202012Validator.check_schema`. Valid armed/committed manifest examples and a journal event validate; a committed manifest missing its `after_fingerprint` and a path-traversal artifact entry are rejected. The exact check was a Python snippet using `jsonschema.Draft202012Validator` and `FormatChecker`. PyTorch is unavailable in this sandbox, so the torch-dependent existing topology/transaction test module and the full repository suite were not run; the extracted torch-free guard tests passed directly. No model, export, or recovery behavior is qualified by these documentation/schema tests.
+
+Canonical version declarations remain **3.0.5**; no release bump is appropriate for this draft/test portability slice. The original dirty checkout was preserved; work was prepared separately from synchronized `origin/main`. No other local worktree entries were staged or included.
