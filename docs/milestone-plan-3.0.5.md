@@ -98,6 +98,13 @@ Initial qualification slice completed without promoting the prototype:
 - The final post-repair authoritative complete suite passed **550 tests with 1 optional skip in 59.20s**. Repository coverage moved from **5,688/9,289 (61.2337%)** to **5,770/9,289 (62.1165%)**, a gain of **82 covered statements and 0.8828 percentage points**. The skip remains `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
 - The six-module Phase A contribution gate requires 360 newly covered statements and is **not yet met**. This workflow completed only the inventory-focused slice; the remaining Phase A modules require separate contract-backed tests. Full details and remaining inventory misses are in [`docs/coverage-phase1-model-inventory-2026-12-02.md`](coverage-phase1-model-inventory-2026-12-02.md).
 
+#### Phase 2 telemetry-spool-focused execution
+
+- At synchronized commit `baf51be514cf9e8be01c1544a20629fc6895327b`, the telemetry-spool-focused Phase 2 slice added contract and failure-path tests to `tests/test_telemetry_spool.py`. The focused result was **23 passed in 2.95s**, raising `observability/telemetry_spool.py` from **427/563 (75.8437%)** to **504/563 (89.5204%)**: **+77 covered statements, -77 missed statements, and +13.6767 percentage points**.
+- The broader telemetry collection across spool, store, and plugin tests passed **42 tests with 1 optional skip in 7.17s** and measured 799/1,349 statements (59.2291% exact; 59% display). The skip remains `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
+- The final authoritative complete suite passed **560 tests with 1 optional skip in 63.45s**. Repository coverage moved from the Phase 1 result of **5,770/9,289 (62.1165%)** to **5,847/9,289 (62.9454%)**, a gain of **77 covered statements and 0.8289 percentage points**. `_96_model_export.py` remained 223/223 (100%).
+- The three-module Phase B contribution gate requires 265 newly covered statements and is **not yet met**. This workflow completed the telemetry-spool-focused slice only; `telemetry_store.py` and `pytest_plugin.py` require separate contract-backed tests. Full details and remaining spool misses are in [`docs/coverage-phase2-telemetry-spool-2026-12-02.md`](coverage-phase2-telemetry-spool-2026-12-02.md).
+
 #### Focused Llama/Qwen2 quantization coverage evidence
 
 - The complete requested fixture/mode slice passed: six Llama cases (`16/1` activation and weight-only int4/int8 plus `32/2` activation int4/int8) and two Qwen2 `16/1` activation int4/int8 cases; result: **8 passed in 18.13s**.

@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("duckdb", reason="DuckDB is an optional observability extra")
 
+from autobliteratus.observability import telemetry_spool as spool_module
 from autobliteratus.observability.telemetry_spool import (
     append_spool_event,
     collect_spool_run,
@@ -619,3 +620,269 @@ def test_spool_directory_permission_failure_fails_closed(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "chmod", fail_target_chmod)
     with pytest.raises(PermissionError, match="simulated chmod failure"):
         telemetry_spool.ensure_private_spool_directory(target)
+
+
+# Phase 2 telemetry-spool contract and failure-path coverage.
+
+
+def _valid_event(run_id, event_type="test_phase", **overrides):
+    defaults = {
+        "test_id": hashlib.sha256(b"phase2-test").hexdigest(),
+        "attempt": 1,
+        "phase": "call",
+        "outcome": "passed",
+        "duration_ms": 1.0,
+        "failure_fingerprint": None,
+        "complete": True,
+    }
+    if event_type == "run_start":
+        defaults = {
+            "started_at": utc_now(),
+            "source_revision": "abc1234",
+            "platform": "phase2",
+            "python": "3.12",
+        }
+    elif event_type == "run_finish":
+        defaults = {"finished_at": utc_now(), "exit_status": 0, "run_status": "passed"}
+    elif event_type == "worker_finish":
+        defaults = {"finished_at": utc_now(), "exit_status": 0}
+    elif event_type == "collection":
+        defaults = {
+            "test_id": hashlib.sha256(b"phase2-collection").hexdigest(),
+            "outcome": "failed",
+            "failure_fingerprint": None,
+        }
+    defaults.update(overrides)
+    return make_spool_event(run_id, "gw0", event_type, **defaults)
+
+
+def test_event_producer_rejects_invalid_identity_contracts(tmp_path):
+    run_id = "d8d7e4d5-8f4a-42f9-9fa2-5a3c104a1ef4"
+    with pytest.raises(ValueError, match="run identifier"):
+        make_spool_event("not-a-uuid", "gw0", "worker_finish", finished_at=utc_now(), exit_status=0)
+    with pytest.raises(ValueError, match="Unsupported"):
+        make_spool_event(run_id, "gw0", "unknown", value=1)
+    with pytest.raises(ValueError, match="fields"):
+        make_spool_event(run_id, "gw0", "worker_finish", finished_at=utc_now())
+    with pytest.raises(ValueError, match="worker identifier"):
+        make_spool_event(run_id, "bad worker", "worker_finish", finished_at=utc_now(), exit_status=0)
+    with pytest.raises(ValueError, match="spool directory symlink"):
+        target = tmp_path / "target"
+        target.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(target, target_is_directory=True)
+        append_spool_event(link, _valid_event(run_id))
+
+
+def test_event_validation_rejects_strict_field_boundaries():
+    run_id = "f50e7ab8-7b7f-45f4-a22c-18b7eafc4e91"
+    base = _valid_event(run_id)
+    cases = [({"not": "an event"}, "event_type"), ({**base, 1: "non-string field"}, "field_name")]
+    invalid = dict(base)
+    invalid["schema_version"] = True
+    invalid["event_id"] = spool_module._canonical_event_id(invalid)
+    cases.append((invalid, "schema_version"))
+    for field, value, reason in (
+        ("run_id", "other", "run_id"),
+        ("worker_id", "bad worker", "worker_id"),
+        ("occurred_at", "local time", "occurred_at"),
+        ("event_id", "0" * 64, "event_id_mismatch"),
+        ("test_id", "bad", "test_id"),
+        ("attempt", 0, "attempt"),
+        ("phase", "unknown", "phase_or_outcome"),
+        ("duration_ms", "slow", "duration_ms"),
+        ("duration_ms", float("inf"), "duration_ms"),
+        ("failure_fingerprint", "bad", "failure_fingerprint"),
+        ("complete", "yes", "complete"),
+    ):
+        item = dict(base)
+        item[field] = value
+        if field != "event_id":
+            item["event_id"] = spool_module._canonical_event_id(item)
+        cases.append((item, reason))
+    for raw, reason in cases:
+        assert spool_module._validate_event(raw, run_id) == (None, reason)
+
+
+def test_event_validation_covers_run_and_collection_boundaries():
+    run_id = "8a11ed9b-5f99-4fa9-93f9-8114bc2dc7e8"
+    start = _valid_event(run_id, "run_start")
+    for field, value, reason in (
+        ("started_at", "bad", "started_at"),
+        ("source_revision", "not a revision", "source_revision"),
+        ("platform", 1, "platform"),
+        ("python", "x" * 65, "python"),
+    ):
+        item = dict(start)
+        item[field] = value
+        item["event_id"] = spool_module._canonical_event_id(item)
+        assert spool_module._validate_event(item, run_id)[1] == reason
+    finish = _valid_event(run_id, "run_finish")
+    for field, value, reason in (
+        ("finished_at", "bad", "finished_at"),
+        ("exit_status", True, "exit_status"),
+        ("exit_status", 256, "exit_status"),
+        ("run_status", "unknown", "run_status"),
+    ):
+        item = dict(finish)
+        item[field] = value
+        item["event_id"] = spool_module._canonical_event_id(item)
+        assert spool_module._validate_event(item, run_id)[1] == reason
+    collection = _valid_event(run_id, "collection")
+    for field, value, reason in (
+        ("test_id", "bad", "test_id"),
+        ("outcome", "passed", "outcome"),
+        ("failure_fingerprint", "bad", "failure_fingerprint"),
+    ):
+        item = dict(collection)
+        item[field] = value
+        item["event_id"] = spool_module._canonical_event_id(item)
+        assert spool_module._validate_event(item, run_id)[1] == reason
+
+
+def test_fsync_and_append_failure_paths_are_fail_closed(tmp_path, monkeypatch):
+    run_id = "0b07a4a2-9af2-4a20-b7be-0c59dbfb0fb0"
+    event = _valid_event(run_id)
+    with pytest.raises(ValueError, match="record size"):
+        monkeypatch.setattr(spool_module, "_MAX_EVENT_BYTES", 1)
+        append_spool_event(tmp_path / "spool", event)
+    monkeypatch.undo()
+    def unsupported_open(*args, **kwargs):
+        raise OSError(spool_module.errno.EINVAL, "unsupported")
+    monkeypatch.setattr(spool_module.os, "open", unsupported_open)
+    spool_module._fsync_directory(tmp_path)
+    with pytest.raises(OSError, match="not supported"):
+        def hard_open(*args, **kwargs):
+            raise OSError(spool_module.errno.EIO, "not supported")
+        monkeypatch.setattr(spool_module.os, "open", hard_open)
+        spool_module._fsync_directory(tmp_path)
+    monkeypatch.undo()
+    with pytest.raises(OSError, match="Short"):
+        monkeypatch.setattr(spool_module.os, "write", lambda *_args, **_kwargs: 0)
+        append_spool_event(tmp_path / "short", event)
+
+
+def test_bounded_reader_rejects_symlinks_files_and_record_limits(tmp_path, monkeypatch):
+    run_id = "ccf46b21-58a1-4d99-9d8c-1a4d0d3023f0"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    valid = _valid_event(run_id)
+    (spool / "real.jsonl").write_text("not-json\n", encoding="utf-8")
+    target = tmp_path / "target.jsonl"
+    target.write_text("not-json\n", encoding="utf-8")
+    (spool / "link.jsonl").symlink_to(target)
+    for index in range(4):
+        (spool / f"extra{index}.jsonl").write_text("not-json\n", encoding="utf-8")
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_FILES", 2)
+    events, malformed = spool_module._read_events(spool, run_id)
+    assert events == []
+    assert malformed >= 2
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_FILES", 256)
+    for path in spool.glob("extra*.jsonl"):
+        path.unlink()
+    (spool / "link.jsonl").unlink()
+    (spool / "real.jsonl").write_text(
+        (spool_module.json.dumps(valid, separators=(",", ":")) + "\n") * 3,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_RECORDS", 1)
+    events, malformed = spool_module._read_events(spool, run_id)
+    assert len(events) == 1
+    assert malformed >= 1
+
+
+def test_lock_timeout_missing_directory_and_dead_controller_are_explicit(tmp_path, monkeypatch):
+    with pytest.raises(TimeoutError, match="spool lock"):
+        monkeypatch.setattr(spool_module, "_lock_fd", lambda *_args: False)
+        spool_module._open_locked_file(tmp_path / "locked", 0)
+    monkeypatch.undo()
+    with pytest.raises(FileNotFoundError):
+        spool_module.acquire_run_lease(tmp_path / "missing", create=False)
+    spool = tmp_path / "leases"
+    spool.mkdir()
+    with pytest.raises(spool_module.ActiveSpoolError, match="no longer active"):
+        spool_module.acquire_run_lease(spool, worker_id="gw0")
+    assert spool_module.spool_is_active(tmp_path / "missing") is False
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert spool_module.spool_is_active(empty) is True
+
+
+def test_attempt_rows_selects_outcome_precedence_and_failure_metadata():
+    rows = []
+    test_id = hashlib.sha256(b"attempt").hexdigest()
+    for attempt, outcome, complete, failure in (
+        (1, "xpassed", True, None),
+        (2, "xfail", True, None),
+        (3, "skipped", True, None),
+        (4, "passed", False, None),
+        (5, "passed", True, None),
+        (6, "failed", True, "a" * 64),
+    ):
+        rows.append((spool_module.json.dumps({
+            "test_id": test_id,
+            "attempt": attempt,
+            "phase": "call",
+            "outcome": outcome,
+            "duration_ms": 1,
+            "complete": complete,
+            "failure_fingerprint": failure,
+        }),))
+    class Connection:
+        def execute(self, *_args):
+            return self
+        def fetchall(self):
+            return rows
+    results = spool_module._attempt_rows(Connection(), "run")
+    assert [row["outcome"] for row in results] == ["xpassed", "xfail", "skipped", "incomplete", "passed", "failed"]
+    assert results[-1]["failure_type"] == "pytest_failure"
+
+
+def test_collect_rejects_invalid_or_empty_spools_and_recovers_without_start(tmp_path):
+    database = tmp_path / "telemetry.duckdb"
+    with pytest.raises(ValueError, match="named with its run UUID"):
+        spool_module.collect_spool_run(tmp_path / "not-a-uuid", database)
+    empty_id = "0a4d7b91-7c6c-43f9-97d6-15e05f1f9a0a"
+    empty = tmp_path / empty_id
+    empty.mkdir()
+    with pytest.raises(ValueError, match="no recoverable"):
+        spool_module.collect_spool_run(empty, database)
+    run_id = "81d38e43-6f37-4c44-a50a-80c4e6e0e20b"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    append_spool_event(spool, _valid_event(run_id, "worker_finish"))
+    result = spool_module.collect_spool_run(spool, database)
+    assert result.run_status == "incomplete"
+    assert result.malformed_lines == 1
+
+
+def test_collect_marks_passed_run_incomplete_when_attempt_lacks_teardown(tmp_path):
+    run_id = "d2b6f237-3e75-4388-b9f6-3c39af43bf0d"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    database = tmp_path / "telemetry.duckdb"
+    append_spool_event(spool, _valid_event(run_id, "run_start"))
+    append_spool_event(spool, _valid_event(run_id, "test_phase", complete=False))
+    append_spool_event(spool, _valid_event(run_id, "run_finish"))
+    result = spool_module.collect_spool_run(spool, database)
+    assert result.run_status == "incomplete"
+
+
+def test_pending_recovery_skips_invalid_candidates_and_cleanup_is_idempotent(tmp_path, monkeypatch):
+    database = tmp_path / "telemetry.duckdb"
+    root = spool_module.spool_root_for(database)
+    root.mkdir()
+    (root / "not-a-run").mkdir()
+    (root / "file").write_text("ignored", encoding="utf-8")
+    valid_id = "f40baf5c-2e4a-4d7f-993a-c18dd6b5ab5e"
+    broken = root / valid_id
+    broken.mkdir()
+    (broken / "controller.jsonl").write_text("not-json\n", encoding="utf-8")
+    assert spool_module.collect_pending_spools(database) == []
+    assert broken.exists()
+    assert spool_module.cleanup_spool_run(root / "missing", database) is False
+    monkeypatch.setattr(spool_module.shutil, "rmtree", lambda *_args: (_ for _ in ()).throw(OSError("busy")))
+    assert spool_module.cleanup_spool_run(broken, database) is False
+    monkeypatch.undo()
+    assert spool_module.cleanup_spool_run(broken, database) is True
+    assert spool_module.cleanup_spool_run(broken, database) is False

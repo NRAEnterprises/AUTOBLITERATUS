@@ -211,3 +211,34 @@ SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
 ```
 
 Compared with the prior repository-wide baseline, aggregate coverage gained **82 covered statements and 0.8828 percentage points**, from 61.2337% to 62.1165%. The six-module Phase A gate requires 360 newly covered statements and remains **not yet met**; this workflow completed the inventory-focused slice only. The exact evidence and remaining missed-line groups are in [`docs/coverage-phase1-model-inventory-2026-12-02.md`](coverage-phase1-model-inventory-2026-12-02.md).
+
+## Phase 2 telemetry-spool-focused execution
+
+The second bounded coverage slice targeted `src/autobliteratus/observability/telemetry_spool.py` with deterministic producer-validation, filesystem, bounded-reader, lock/lease, aggregation, recovery, and cleanup failure-path tests. The focused baseline was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_spool.py --cov=autobliteratus.observability.telemetry_spool --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase2-telemetry-spool-before.json
+13 passed in 3.31s
+427/563 statements, 75.8437% (76% display)
+```
+
+The final focused result was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_spool.py --cov=autobliteratus.observability.telemetry_spool --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase2-telemetry-spool-final.json
+23 passed in 2.95s
+504/563 statements, 89.5204% (90% display)
+```
+
+The telemetry-spool delta is **+77 covered statements, -77 missed statements, and +13.6767 percentage points**. The broader telemetry collection across spool, store, and plugin tests passed **42 tests with 1 optional skip in 7.17s** and measured 799/1,349 statements (59.2291% exact; 59% display). The skip was `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
+
+The required complete-suite validation then passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase2-repository-final.json
+560 passed, 1 skipped in 63.45s
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+5,847/9,289 statements, 62.9454% (63% display)
+```
+
+Compared with the Phase 1 result, aggregate coverage gained **77 covered statements and 0.8289 percentage points**, from 62.1165% to 62.9454%. The three-module Phase B gate requires 265 newly covered statements and remains **not yet met**; this workflow completed the telemetry-spool-focused slice only. Exact evidence and remaining missed-line groups are in [`docs/coverage-phase2-telemetry-spool-2026-12-02.md`](coverage-phase2-telemetry-spool-2026-12-02.md).
