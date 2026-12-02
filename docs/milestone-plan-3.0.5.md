@@ -1,0 +1,88 @@
+# AUTOBLITERATUS Milestone and Commit Plan
+
+Current release line: **v3.0.5** (`3.0.5`). Current baseline is the synchronized `main` branch at the preceding release-version commit.
+
+## Operating rules
+
+1. Sync `main` before starting a build target: fetch, inspect divergence, and rebase or merge only with an explicit conflict record.
+2. One build target produces one bounded commit unless the target is intentionally split into independently verifiable commits.
+3. Commit only source, tests, documentation, configuration, and curated evidence. Never commit caches, model weights, local databases, credentials, scratch output, or generated distributions unless explicitly curated.
+4. Run the target’s required validation before committing. Record the exact command and result in the milestone or dated evidence document.
+5. Push the commit immediately after validation. Verify local `HEAD`, `origin/main`, and the remote commit ID match.
+6. A failed, skipped, or environment-blocked check is recorded as such; it is not converted into a pass or completion claim.
+7. Do not claim a milestone complete until its acceptance gates pass.
+
+## Version rules
+
+The canonical application version is stored consistently in:
+
+- `pyproject.toml` `[project].version`.
+- `src/autobliteratus/__init__.py`.
+- `src/autobliteratus/core/__init__.py`.
+- `src/autobliteratus/tuning/__init__.py`.
+
+Use `python scripts/bump_version.py --check` before every release commit. Use `--part patch`, `--part minor`, or `--part major` for the next version, or `--set X.Y.Z` for an explicitly authorized release value. The UI under `ui/model-mapping-observatory/` is a separate private application and keeps its own version unless a UI release is explicitly included.
+
+Version semantics:
+
+- **Patch:** backwards-compatible bug fix, test hardening, documentation correction, or build/reproducibility repair with no new public capability.
+- **Minor:** backwards-compatible public capability, integrated pipeline stage, new supported backend, or completed subsystem milestone.
+- **Major:** intentional breaking API/configuration/format change or release contract change.
+- **Explicit override:** a creator-authorized version such as `3.0.5` is valid, but all canonical declarations and release evidence must be updated together.
+
+The package metadata uses `3.0.5`; the human release label may be written as `v3.0.5`.
+
+## Milestone sequence
+
+### M3.0.5 — version and repository synchronization
+
+- Align canonical version declarations.
+- Add deterministic version validation/increment tooling.
+- Record the milestone and commit/push verification.
+- Acceptance: version check passes; target tests pass; clean tree; remote and local commit IDs match.
+
+Validation evidence for this implementation:
+
+- `python3 scripts/bump_version.py --check` initially failed closed with the expected disagreement: `pyproject.toml=3.0.5` versus the three package declarations at `0.1.0`.
+- `python3 scripts/bump_version.py --set 3.0.5` synchronized all four canonical declarations.
+- `make version-check` passed with `version consistent: 3.0.5`.
+- `PYTHONPATH=src python3 -m pytest -q tests/test_versioning.py` passed: `10 passed`.
+- A temporary-copy target exercise passed `version-patch` (`3.0.5 -> 3.0.6`), `version-minor` (`3.0.6 -> 3.1.0`), and `version-major` (`3.1.0 -> 4.0.0`), with a consistency check after each operation; the release checkout remained at `3.0.5`.
+- `git diff --check` passed.
+- The first test attempt was environment-blocked because `pytest` was absent; installing the test runner in the sandbox removed that blocker before the passing rerun. No project dependency or generated artifact was committed for the environment repair.
+
+### M3.1.0 — delta-artifact integration and qualification
+
+- Run the real PyTorch tiny-model delta save/reload integration matrix.
+- Integrate delta artifacts behind the existing mutation firewall and transaction boundaries without enabling an unqualified stage.
+- Add exact reconstruction, tamper detection, output-path protection, rollback, and export/reload evidence.
+- Acceptance: focused tests pass; optional real-tensor result is recorded; unavailable/prototype status is preserved until all gates pass.
+
+### M3.2.0 — artifact trust and signing contract
+
+- Define signing algorithm, key custody, trust-root provisioning, rotation, revocation, and verification behavior.
+- Implement fail-closed verification and recovery tests.
+- Acceptance: signed and unsigned behavior is explicit; invalid, expired, wrong-root, and tampered artifacts are rejected.
+
+### M3.3.0 — hardware and backend qualification
+
+- Execute the documented device/backend matrix with exact environment capture.
+- Separate placement support from quantization-kernel qualification.
+- Retain reproducible benchmark evidence and mark unavailable environments honestly.
+- Acceptance: each claimed backend has measured evidence, or remains explicitly unqualified.
+
+### M3.4.0 — observability completeness
+
+- Extend telemetry beyond the current prototype to retries, interrupted/collection cases, stage events, artifact manifests, quality outcomes, profiler/benchmark reports, and bounded recovery.
+- Run parity-checked engine comparisons at representative scale.
+- Acceptance: privacy, schema, replay, recovery, and performance claims are backed by dated evidence.
+
+### M3.5.0 — release qualification
+
+- Run full Python, quantization, lint, build, export/reload, security, and UI checks in provisioned environments.
+- Re-run repository inventory and update dated status records.
+- Acceptance: all required gates pass; every exception is explicitly documented; release tag and artifacts match the canonical version.
+
+## Required commit footer information
+
+Commit messages identify the target, not unsupported completion. The accompanying evidence records commit ID, environment, exact command, result, and limitations. Push verification records the remote branch and matching commit ID.

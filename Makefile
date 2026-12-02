@@ -2,7 +2,7 @@ PYTHON ?= python3
 PIP ?= $(PYTHON) -m pip
 PYTEST ?= $(PYTHON) -m pytest
 
-.PHONY: help install-dev test test-core test-integration test-quantization lint lint-all build benchmark-help clean
+.PHONY: help install-dev test test-core test-integration test-quantization lint lint-all build version-check version-patch version-minor version-major benchmark-help clean
 
 help:
 	@printf '%s\n' \
@@ -14,6 +14,10 @@ help:
 	  'lint              Lint run-plan, quantization, and advanced stage code/tests' \
 	  'lint-all          Run Ruff over all active source, tests, and benchmarks' \
 	  'build             Build wheel and source distribution' \
+	  'version-check    Verify canonical version declarations agree' \
+	  'version-patch    Increment the patch version and synchronize declarations' \
+	  'version-minor    Increment the minor version and synchronize declarations' \
+	  'version-major    Increment the major version and synchronize declarations' \
 	  'benchmark-help    Validate benchmark CLI argument wiring without downloading models' \
 	  'clean             Remove build and test cache products'
 
@@ -40,6 +44,18 @@ lint-all:
 
 build:
 	$(PYTHON) -m build
+
+version-check:
+	$(PYTHON) scripts/bump_version.py --check
+
+version-patch:
+	$(PYTHON) scripts/bump_version.py --part patch
+
+version-minor:
+	$(PYTHON) scripts/bump_version.py --part minor
+
+version-major:
+	$(PYTHON) scripts/bump_version.py --part major
 
 benchmark-help:
 	PYTHONPATH=src $(PYTHON) benchmarks/quantization_quality_matrix.py --help
