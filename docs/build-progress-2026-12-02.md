@@ -143,4 +143,16 @@ PYTHONPATH=src python3 -m pytest -q tests/test_model_export_complete.py --cov=au
 54 passed in 9.04s
 _96_model_export.py: 223/223 statements, 100% coverage
 ```
+
+## Complete regression suite after model-export updates
+
+The repository’s complete pytest collection was run after the final model-export test change. The collection includes `tests/test_quantization_integration.py` and the other integration-boundary tests:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs
+530 passed, 1 skipped in 38.28s
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+An initial attempt used `make test --no-print-directory -- -rs`. The underlying `make test` command completed with 530 passed and 1 skipped, but `make` then treated `-rs` as an extra target and exited 2. That wrapper invocation is recorded as a command-syntax error, not a test failure. The direct pytest rerun above exited 0 and is the authoritative regression result. No model-export or quantization integration regression was observed.
 ```
