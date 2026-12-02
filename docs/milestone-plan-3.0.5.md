@@ -91,6 +91,13 @@ Initial qualification slice completed without promoting the prototype:
 - The plan is staged with focused tests, complete-suite JSON measurements after every phase, adaptive re-ranking when the denominator changes, and explicit deferral of unavailable prototypes whose operational contracts are not mature. It does not lower thresholds, exclude lines, or promote the delta stage.
 - The complete execution and acceptance rules are recorded in [`docs/coverage-testing-plan-70pct-2026-12-02.md`](coverage-testing-plan-70pct-2026-12-02.md). Passing the target would raise a line-coverage measurement only; it would not establish production readiness, backend/accelerator qualification, universal model support, or real-model quality/safety.
 
+#### Phase 1 inventory-focused execution
+
+- At synchronized commit `993bb4c081eedc273764ab2a7244c6a2815ebab7`, the inventory-focused Phase 1 slice added 20 contract tests to `tests/test_model_inventory.py`. The final repaired focused result was **30 passed in 5.74s**, raising `core/model_inventory.py` from **582/791 (73.5777%)** to **664/791 (83.9444%)**: **+82 covered statements, -82 missed statements, and +10.3666 percentage points**.
+- The selected Phase A collection passed **82 tests in 17.53s** and measured 809/1,140 statements (71% display) across the selected modules. Coverage emitted one non-failing module-not-imported warning for `core.architecture_detection`; that source was not counted in the focused JSON result.
+- The final post-repair authoritative complete suite passed **550 tests with 1 optional skip in 59.20s**. Repository coverage moved from **5,688/9,289 (61.2337%)** to **5,770/9,289 (62.1165%)**, a gain of **82 covered statements and 0.8828 percentage points**. The skip remains `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
+- The six-module Phase A contribution gate requires 360 newly covered statements and is **not yet met**. This workflow completed only the inventory-focused slice; the remaining Phase A modules require separate contract-backed tests. Full details and remaining inventory misses are in [`docs/coverage-phase1-model-inventory-2026-12-02.md`](coverage-phase1-model-inventory-2026-12-02.md).
+
 #### Focused Llama/Qwen2 quantization coverage evidence
 
 - The complete requested fixture/mode slice passed: six Llama cases (`16/1` activation and weight-only int4/int8 plus `32/2` activation int4/int8) and two Qwen2 `16/1` activation int4/int8 cases; result: **8 passed in 18.13s**.

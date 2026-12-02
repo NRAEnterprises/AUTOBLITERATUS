@@ -180,3 +180,34 @@ Using the repository-wide baseline of 5,688/9,289 statements (61.23%), the first
 The targeted plan prioritizes the largest mature missed-statement pools: `core/model_inventory.py`, telemetry spool/store/plugin, `_41_kv_cache_auto_tuning.py`, core module/capability/probe/loader/architecture paths, `pipeline.py`, transaction/firewall controls, and report-only delta contracts. It requires focused tests followed by a complete JSON coverage run after each phase, re-ranking from fresh results, and explicit contract-maturity review before touching unavailable prototypes.
 
 The full phase breakdown, test themes, contribution gates, exact commands, stopping rules, and qualification limitations are recorded in [`docs/coverage-testing-plan-70pct-2026-12-02.md`](coverage-testing-plan-70pct-2026-12-02.md). This is a testing plan, not evidence that the >70% target has already been achieved; coverage remains separate from production readiness, backend/accelerator qualification, universal model support, real-model quality/safety, and delta-stage promotion.
+
+## Phase 1 inventory-focused execution
+
+The first Phase 1 slice targeted `src/autobliteratus/core/model_inventory.py` with deterministic malformed-input, schema, persistence, graph, measurement-validation, probe-bound, and evaluation-refusal tests. The focused baseline was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_model_inventory.py --cov=autobliteratus.core.model_inventory --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase1-model-inventory-before.json
+10 passed in 0.91s
+582/791 statements, 73.5777% (74% display)
+```
+
+After adding the contract tests, the focused result was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_model_inventory.py --cov=autobliteratus.core.model_inventory --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase1-model-inventory-after.json
+30 passed in 5.74s
+664/791 statements, 83.9444% (84% display)
+```
+
+The model-inventory delta is **+82 covered statements, -82 missed statements, and +10.3666 percentage points**. The selected Phase A collection also passed **82 tests in 17.53s**; it emitted one non-failing warning because `core.architecture_detection` was not imported by that selected test set.
+
+The required complete-suite validation then passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase1-repository-after.json
+550 passed, 1 skipped in 59.20s
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+5,770/9,289 statements, 62.1165% (62% display)
+```
+
+Compared with the prior repository-wide baseline, aggregate coverage gained **82 covered statements and 0.8828 percentage points**, from 61.2337% to 62.1165%. The six-module Phase A gate requires 360 newly covered statements and remains **not yet met**; this workflow completed the inventory-focused slice only. The exact evidence and remaining missed-line groups are in [`docs/coverage-phase1-model-inventory-2026-12-02.md`](coverage-phase1-model-inventory-2026-12-02.md).

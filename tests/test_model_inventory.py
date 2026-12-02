@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import copy
 import sqlite3
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from autobliteratus import discovery_pipeline as sandbox_discovery
 from autobliteratus.core import discovery_experiment_pipeline as experiment_pipeline
+from autobliteratus.core import model_inventory as inventory_module
 from autobliteratus.core import model_mapping_discovery
 from autobliteratus.core.model_inventory import (
     DEFAULT_PROBE_PROFILES,
@@ -405,3 +407,244 @@ def test_sandbox_discovery_can_opt_in_to_inventory_database(tmp_path, monkeypatc
 
     with pytest.raises(PermissionError, match="inside sandbox_root"):
         sandbox_discovery.run(adapter, {"sandbox": True, "sandbox_root": tmp_path, "model_inventory_db_path": tmp_path.parent / "outside.sqlite"})
+
+
+# Phase 1 inventory-contract edge cases. These tests keep all evidence local and
+# assert fail-closed behavior rather than treating coverage execution as support.
+
+
+def test_safe_json_and_tensor_helpers_refuse_secrets_and_opaque_values():
+    class BadShape:
+        shape = object()
+        dtype = "custom"
+        layout = "strided"
+        stride = (1,)
+
+        def numel(self):
+            raise RuntimeError("unavailable")
+
+    class FallbackBytes:
+        def __init__(self):
+            self.calls = 0
+
+        def tobytes(self, order="C"):
+            self.calls += 1
+            if self.calls == 1:
+                raise TypeError("legacy signature")
+            return b"fallback"
+
+    safe = inventory_module._safe_json({"password": "hidden", "value": float("nan"), "path": Path("model.bin"), "nested": object()})
+    assert "password" not in safe
+    assert safe["value"] is None
+    assert safe["path"] == "model.bin"
+    assert safe["nested"] is None
+    assert inventory_module._shape(BadShape()) is None
+    metadata = inventory_module._tensor_metadata(BadShape())
+    assert metadata["shape"] is None
+    assert metadata["element_count"] is None
+    assert inventory_module._tensor_bytes(FallbackBytes()) == b"fallback"
+    assert inventory_module._tensor_bytes([1, 2])
+
+
+def test_capture_inventory_falls_back_when_model_apis_are_missing_or_invalid():
+    class Config:
+        model_type = "minimal"
+
+    class Minimal:
+        config = Config()
+
+        def state_dict(self):
+            raise RuntimeError("state unavailable")
+
+    result = capture_inventory(Minimal(), metadata={"api_key": "redacted", "ok": True})
+    assert result["status"] == "partial"
+    assert result["module_inventory_available"] is False
+    assert result["state_dict_available"] is True
+    assert result["module_rows"][0]["canonical_path"] == ""
+    assert result["metadata"] == {"ok": True}
+
+
+def test_capture_inventory_records_aliases_and_unavailable_tensor_hash():
+    class AliasModel:
+        def __init__(self):
+            self.config = {"model_type": "alias"}
+            self.value = object()
+
+        def named_modules(self, **_kwargs):
+            return [("", self)]
+
+        def named_parameters(self, **_kwargs):
+            return [("first", self.value), ("second", self.value)]
+
+        def named_buffers(self, **_kwargs):
+            return []
+
+        def state_dict(self):
+            return {"first": self.value, "second": self.value}
+
+    result = capture_inventory(AliasModel())
+    assert result["status"] == "partial"
+    rows = {row["state_name"]: row for row in result["tensor_rows"]}
+    assert rows["first"]["hash_status"] == "unavailable"
+    assert rows["second"]["storage_alias_group"]
+
+
+def test_initialize_database_rejects_schema_version_and_hash_changes(tmp_path, monkeypatch):
+    database = tmp_path / "schema.sqlite"
+    initialize_database(database)
+    monkeypatch.setattr(inventory_module, "SCHEMA_VERSION", 2)
+    with pytest.raises(RuntimeError, match="explicit migration"):
+        initialize_database(database)
+    monkeypatch.setattr(inventory_module, "SCHEMA_VERSION", 1)
+    schema = tmp_path / "schema.sql"
+    schema.write_text(inventory_module._SCHEMA_PATH.read_text(encoding="utf-8") + "\n-- changed\n", encoding="utf-8")
+    monkeypatch.setattr(inventory_module, "_SCHEMA_PATH", schema)
+    with pytest.raises(RuntimeError, match="contents differ"):
+        initialize_database(database)
+
+
+def test_persist_inventory_rejects_collision_and_rolls_back_partial_insert(tmp_path):
+    inventory = capture_inventory(FakeModel())
+    database = tmp_path / "collision.sqlite"
+    persist_inventory(database, inventory)
+    changed = copy.deepcopy(inventory)
+    changed["structure_id"] = "different-structure"
+    with pytest.raises(ValueError, match="collision"):
+        persist_inventory(database, changed)
+    broken = copy.deepcopy(inventory)
+    broken["snapshot_id"] = "rollback-snapshot"
+    broken["module_rows"][0]["child_count"] = "not-an-int"
+    with pytest.raises(ValueError):
+        persist_inventory(database, broken)
+    connection = sqlite3.connect(database)
+    assert connection.execute("SELECT COUNT(*) FROM inventory_snapshots WHERE snapshot_id = 'rollback-snapshot'").fetchone()[0] == 0
+    connection.close()
+
+
+def test_structural_role_patterns_and_attention_fail_closed_branches():
+    rows = [
+        {"module_id": "embed", "canonical_path": "embedding", "module_type": "Embedding"},
+        {"module_id": "norm", "canonical_path": "norm", "module_type": "Norm"},
+        {"module_id": "router", "canonical_path": "router", "module_type": "Router"},
+        {"module_id": "plain", "canonical_path": "plain", "module_type": "Plain"},
+    ]
+    roles = infer_structural_roles({"module_rows": rows}, {"nodes": [], "edges": []})
+    assert {row["role"] for row in roles} >= {"embedding_lookup", "normalization", "routing_component"}
+    # An attention operator without three upstream modules cannot create a claim.
+    graph = {"nodes": [{"node_id": "op", "target": "scaled_dot_product_attention"}], "edges": []}
+    assert not [row for row in infer_structural_roles({"module_rows": rows}, graph) if row["role"] == "attention_computation_candidate"]
+
+
+def test_capture_execution_graph_rejects_bad_invoke_and_unsupported_model():
+    with pytest.raises(TypeError, match="callable"):
+        capture_execution_graph(object(), None)
+
+    class NoModules:
+        def state_dict(self):
+            return {}
+
+    result = capture_execution_graph(NoModules(), lambda value: value)
+    assert result["status"] == "unsupported"
+    assert "named_modules_unavailable" in result["limitations"]
+
+
+def test_capture_execution_graph_restores_mutated_state_and_records_failure():
+    model = FakeModel()
+    before = model.state_dict()["blocks.0.attention.weight"].raw
+
+    def mutate(candidate):
+        candidate.blocks._children["0"]._children["attention"].weight.raw = b"changed"
+        return candidate(1)
+
+    result = capture_execution_graph(model, mutate)
+    assert result["status"] == "failed"
+    assert "state_dict_mutated_during_trace" in result["limitations"]
+    assert model.state_dict()["blocks.0.attention.weight"].raw == before
+
+
+def test_capture_fx_graph_reports_success_and_trace_failure():
+    torch = pytest.importorskip("torch")
+    module = torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.ReLU())
+    result = inventory_module.capture_fx_graph(module)
+    assert result["status"] == "measured"
+    assert result["nodes"]
+
+    failed = inventory_module.capture_fx_graph(object())
+    assert failed["status"] == "unsupported"
+    assert any(item.startswith("symbolic_trace_failed:") for item in failed["limitations"])
+
+
+@pytest.mark.parametrize(
+    ("profile", "measurement", "reason"),
+    [
+        ("not-a-profile", {}, "unknown_probe_profile"),
+        ("output_sensitivity", {}, "missing_required_metrics"),
+        ("output_sensitivity", {"baseline": {"output_signature": "a"}, "ablated": {"output_signature": "b"}, "delta": {"output_distance": float("nan")}}, "output_distance_must_be_finite_number"),
+        ("capability_axes", {"baseline": {"capabilities": {}}, "ablated": {"capabilities": {}}}, "required_capability_axes_missing"),
+        ("input_regime_robustness", {"regimes": {"one": {"baseline": 1, "ablated": 0}}}, "at_least_two_baseline_and_ablated_regimes_required"),
+        ("resource_impact", {"baseline": {"latency_ms": 1, "peak_memory_bytes": "bad"}, "ablated": {"latency_ms": 2, "peak_memory_bytes": 3}}, "resource_metrics_must_be_finite_numbers"),
+        ("stability_recovery", {"stability": {"baseline": 1, "after_removal": 0, "after_recovery": 1, "recovery_method": "x", "recovery_steps": 1, "balance_score": 1, "balance_criterion": "x", "balance_axes": {}}}, "balance_axes_reasoning_general_cohesion_required"),
+    ],
+)
+def test_profile_measurement_validation_is_explicit(profile, measurement, reason):
+    valid, detail = inventory_module._valid_profile_measurement(profile, measurement)
+    assert valid is False
+    assert detail.startswith(reason)
+
+
+def test_profile_measurement_validation_rejects_bad_stability_contract():
+    measurement = {"stability": {"baseline": 1, "after_removal": 0, "after_recovery": 1, "recovery_method": "x", "recovery_steps": -1, "balance_score": 1, "balance_criterion": "x", "balance_axes": {"reasoning": 1, "general": 1, "cohesion": 1}}}
+    valid, reason = inventory_module._valid_profile_measurement("stability_recovery", measurement)
+    assert valid is False
+    assert reason == "recovery_steps_must_be_nonnegative_integer"
+
+
+def test_state_fingerprint_requires_mapping_and_serializable_values():
+    class NoState:
+        pass
+
+    with pytest.raises(TypeError, match="state_dict API"):
+        inventory_module._state_fingerprint(NoState())
+
+    class BadState:
+        def state_dict(self):
+            return []
+
+    with pytest.raises(TypeError, match="mapping"):
+        inventory_module._state_fingerprint(BadState())
+
+    class OpaqueState:
+        def state_dict(self):
+            return {"value": object()}
+
+    with pytest.raises(ValueError, match="fingerprint"):
+        inventory_module._state_fingerprint(OpaqueState())
+
+
+def test_probe_battery_rejects_incomplete_profiles_and_invalid_bounds(tmp_path):
+    model = FakeModel()
+    inventory = capture_inventory(model)
+    database = tmp_path / "bounds.sqlite"
+    persist_inventory(database, inventory)
+    adapter = SimpleNamespace(sandbox_layer_probe=lambda *_args: {})
+    with pytest.raises(ValueError, match="complete five-profile"):
+        run_layer_probe_battery(model, inventory, database, adapter, profiles=("output_sensitivity",))
+    with pytest.raises(ValueError, match="within 100000"):
+        run_layer_probe_battery(model, inventory, database, adapter, context={"inventory_max_modules": 0})
+    with pytest.raises(ValueError, match="centrality_warning"):
+        run_layer_probe_battery(model, inventory, database, adapter, context={"centrality_warning_delta_threshold": float("nan")})
+
+
+def test_inventory_summary_rejects_unknown_snapshot_and_evaluation_persists(tmp_path):
+    database = tmp_path / "summary.sqlite"
+    initialize_database(database)
+    with pytest.raises(KeyError, match="Unknown model inventory snapshot"):
+        inventory_module.inventory_summary(database, "missing")
+    evaluation = evaluate_unseen_architectures(
+        [{"group_id": "held", "target_id": "one", "role": "attention_component"}],
+        [{"group_id": "held", "target_id": "one", "role": "attention_component"}],
+        dataset_id="heldout", universe_targets=[{"group_id": "held", "target_id": "one"}], held_out_group_ids=["held"],
+    )
+    evaluation_id = inventory_module.persist_evaluation(database, evaluation)
+    assert evaluation_id
+    assert inventory_module.persist_evaluation(database, evaluation) == evaluation_id
