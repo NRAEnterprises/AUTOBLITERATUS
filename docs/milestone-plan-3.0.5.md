@@ -4,13 +4,15 @@ Current release line: **v3.0.5** (`3.0.5`). Current baseline is the synchronized
 
 ## Operating rules
 
-1. Sync `main` before starting a build target: fetch, inspect divergence, and rebase or merge only with an explicit conflict record.
-2. One build target produces one bounded commit unless the target is intentionally split into independently verifiable commits.
-3. Commit only source, tests, documentation, configuration, and curated evidence. Never commit caches, model weights, local databases, credentials, scratch output, or generated distributions unless explicitly curated.
-4. Run the target’s required validation before committing. Record the exact command and result in the milestone or dated evidence document.
-5. Push the commit immediately after validation. Verify local `HEAD`, `origin/main`, and the remote commit ID match.
-6. A failed, skipped, or environment-blocked check is recorded as such; it is not converted into a pass or completion claim.
-7. Do not claim a milestone complete until its acceptance gates pass.
+1. If more than one hour has elapsed since the last workflow being performed, sync `main` immediately before continuing: fetch, inspect divergence, and rebase or merge only with an explicit conflict record.
+2. Sync `main` before starting every build target, even when the one-hour gate has not elapsed.
+3. One build target produces one bounded commit unless the target is intentionally split into independently verifiable commits.
+4. Commit only source, tests, documentation, configuration, and curated evidence. Never commit caches, model weights, local databases, credentials, scratch output, or generated distributions unless explicitly curated.
+5. Run the target’s required validation before committing. Record the exact command and result in the milestone or dated evidence document.
+6. Always update `README.md`, canonical versioning/release evidence, and the dated build-progress record during the workflow so they describe the actual state.
+7. Push the commit at the end of every workflow after validation. Verify local `HEAD`, `origin/main`, and the remote commit ID match before reporting completion.
+8. A failed, skipped, or environment-blocked check is recorded as such; it is not converted into a pass or completion claim.
+9. Do not claim a milestone complete until its acceptance gates pass.
 
 ## Version rules
 

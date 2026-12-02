@@ -5,11 +5,13 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 ## Source of truth
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
+- **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
 - **Hardware evaluation matrix:** [benchmarks/hardware-matrix.md](benchmarks/hardware-matrix.md)
-- **Latest build progress and validation limits:** [docs/build-progress-2026-11-22.md](docs/build-progress-2026-11-22.md)
+- **Latest build progress and validation limits:** [docs/build-progress-2026-12-02.md](docs/build-progress-2026-12-02.md)
+- **Milestone and commit operating rules:** [docs/milestone-plan-3.0.5.md](docs/milestone-plan-3.0.5.md)
 - **Remaining pipeline toolchains and handoff gates:** [docs/toolchain-handoff-2026-11-22.md](docs/toolchain-handoff-2026-11-22.md)
 - **Pipeline telemetry database design and measurable build plan:** [docs/pipeline-observability-database-plan.md](docs/pipeline-observability-database-plan.md)
 - **Model inventory database v1, graph capture, probe contract, and qualification limits:** [docs/model-inventory-database-v1.md](docs/model-inventory-database-v1.md)
@@ -130,6 +132,13 @@ autobliteratus --config configs/run-plan.example.yaml --plan-only
 ```
 
 ## Project checks
+
+Every build workflow follows the repository operating rules: if more than one hour
+has elapsed since the last workflow, synchronize with the official `main` branch
+immediately before continuing; synchronize before each build target; update this
+README, the canonical versioning/release evidence, and the dated build-progress
+record; and push the workflow commit at its end after validation. A workflow is
+not complete until local `HEAD` and `origin/main` match and the worktree is clean.
 
 ```bash
 make test
