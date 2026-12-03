@@ -36,3 +36,20 @@ Do not replace an older result with a newer one; append a new row. Do not label 
 | Diff hygiene | `git diff --check` | Passed |
 
 The full test suite created an untracked `abliterate_workspace/mutation_checkpoints` directory; the generated checkpoints were inspected and removed after the run.
+
+
+## 2026-12-03 — Priority 1 atomic-write, rollback, and cancellation hardening (working tree based on upstream `3a0efa1`)
+
+**Environment:** Linux 6.18.38+ on aarch64; Python 3.12.3; PyTorch 2.15.0+cu132; Transformers 5.25.1; Accelerate 1.16.0; Optimum Quanto 0.2.7; pytest 9.2.0; Ruff 0.17.6; CPU runner only (`torch.cuda.is_available() == False`). This does not qualify CUDA, x86-64, or other accelerators.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Focused hardening/integrity suites | `PYTHONPATH=src python -m pytest -q tests/test_transaction_failure_integration.py tests/test_mutation_firewall_and_topology.py tests/test_model_export_complete.py tests/test_baseline_regression_audit.py tests/test_pipeline_cancellation.py tests/test_artifact_integrity.py` | 88 passed, 0 failed, 0 skipped |
+| Full suite | `PYTHONPATH=src python -m pytest -q` | 578 passed, 5 failed, 1 skipped. All five failures were Quanto int4 integration cases: `optimum-quanto` 0.2.7 could not load its `quanto_cpp.so` extension after the build/load attempt. These failures remain unresolved and are not reported as passes. |
+| Ruff | `python -m ruff check src tests benchmarks` | Passed |
+| Packaging | `python -m build --wheel --sdist --outdir /tmp/autobliteratus-build` | Wheel and source distribution built successfully |
+| Static inventory and CLI list | `python scripts/audit_repository_state.py`; `python -m autobliteratus --list-toggles` | Passed; 100 toggle rows |
+| Plan-only example | `python -m autobliteratus --config configs/run-plan.example.yaml --plan-only` | Passed without loading model weights |
+| Diff hygiene | `git diff --check` | Passed |
+
+The targeted regressions exercise atomic audit replacement failure with preservation of the old file and temporary-file cleanup; interrupted checkpoint/export staging cleanup; transaction commit/rollback manifest-write retryability; and a pipeline `KeyboardInterrupt` after a mutating stage changes weights, verifying exact state restoration, rolled-back checkpoint metadata, and re-raising of the interruption. No real pretrained-model quality, throughput, or accelerator benchmark was run as part of this increment.

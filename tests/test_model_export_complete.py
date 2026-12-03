@@ -1016,3 +1016,26 @@ def test_export_checksum_walk_skips_nested_directories(
 
     assert "nested" not in manifest["sha256"]
     assert "nested/metadata.json" in manifest["sha256"]
+
+
+def test_export_removes_staging_when_serialization_is_interrupted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path)
+    staging_paths: list[Path] = []
+
+    def interrupt_save(model: torch.nn.Module, output_dir: Path, _max_shard_size: str) -> None:
+        del model
+        staging_paths.append(output_dir)
+        (output_dir / "partial.safetensors").write_bytes(b"partial")
+        raise KeyboardInterrupt("export cancelled")
+
+    monkeypatch.setattr(model_export, "_save_model_for_export", interrupt_save)
+    with pytest.raises(KeyboardInterrupt, match="export cancelled"):
+        model_export.run(adapter, context)
+
+    assert staging_paths
+    assert not staging_paths[0].exists()
+    assert not Path(context["output_dir"]).exists()
+    assert list(tmp_path.glob(".published.staging-*")) == []

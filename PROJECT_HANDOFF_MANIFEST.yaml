@@ -2,7 +2,7 @@ schema_version: 1
 handoff:
   project: autobliteratus
   snapshot: priority-3-runtime-mapping-promotion-gate
-  generated_at: '2026-11-17'
+  generated_at: '2026-12-03'
   purpose: >-
     Token-efficient engineering handoff for the next model: preserve the validated
     source, tests, evidence, release artifacts, audit notes, and ordered remaining work.
@@ -84,6 +84,7 @@ completed_work:
   - sandbox unknown-factor experiment battery with dynamic mapping evidence
   - runtime mapping promotion gate with replayability, schema signature, and regression validation
   - local export manifest SHA-256 verification before model deserialization, with tamper and reload-failure tests
+  - atomic staging cleanup on interruption, retryable transaction metadata writes, and pipeline rollback on cancellation
   - repository cleanup removing legacy root-level duplicate scripts and generated model/workspace artifacts
   - executive speaker scripts for audit, security, Phase A, and Phase B
   - reusable skill: /home/ubuntu/skills/autobliteratus-final-stages-audit

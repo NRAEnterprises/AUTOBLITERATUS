@@ -78,16 +78,18 @@ class MutationTransaction:
         root = Path(work_dir).expanduser().resolve() / "mutation_checkpoints"
         root.mkdir(parents=True, exist_ok=True)
         checkpoint_id = uuid.uuid4().hex
-        staging = Path(tempfile.mkdtemp(prefix=f".{stage}-{checkpoint_id}.", dir=str(root)))
         target = root / f"{stage}-{checkpoint_id}"
+        before_fingerprint = fingerprint_model(model)
+        state_snapshot = copy.deepcopy(model.state_dict())
+        staging = Path(tempfile.mkdtemp(prefix=f".{stage}-{checkpoint_id}.", dir=str(root)))
         transaction = cls(
             adapter=adapter,
             checkpoint_dir=staging,
             stage=stage,
             active=True,
-            before_fingerprint=fingerprint_model(model),
+            before_fingerprint=before_fingerprint,
             _original_model=model,
-            _state_snapshot=copy.deepcopy(model.state_dict()),
+            _state_snapshot=state_snapshot,
             _published_artifacts=[],
         )
         manifest = {
@@ -107,9 +109,12 @@ class MutationTransaction:
             _atomic_json(staging / "checkpoint.json", manifest)
             os.replace(staging, target)
             transaction.checkpoint_dir = target
-        except Exception:
-            transaction.checkpoint_dir = staging
-            transaction._cleanup()
+        except BaseException:
+            # A signal can arrive immediately after the directory rename but
+            # before checkpoint_dir is updated, so clean whichever path exists.
+            transaction.checkpoint_dir = target if target.exists() else staging
+            if transaction.checkpoint_dir.exists():
+                shutil.rmtree(transaction.checkpoint_dir, ignore_errors=True)
             raise
         return transaction
 
@@ -173,8 +178,6 @@ class MutationTransaction:
                 if not target.is_dir() or target.is_symlink():
                     raise RuntimeError(f"Refusing to remove non-directory transaction artifact: {target}")
                 shutil.rmtree(target)
-        self.active = False
-        self.rolled_back = True
         _atomic_json(
             self.checkpoint_dir / "checkpoint.json",
             {
@@ -187,6 +190,8 @@ class MutationTransaction:
                 "published_artifacts": artifacts,
             },
         )
+        self.active = False
+        self.rolled_back = True
         return {
             "status": "rolled_back",
             "rolled_back": True,
@@ -204,8 +209,6 @@ class MutationTransaction:
         self.after_fingerprint = fingerprint_model(self.adapter.handle.model)
         if self.after_fingerprint == self.before_fingerprint:
             raise RuntimeError("Mutation transaction produced no state change; refusing to commit.")
-        self.active = False
-        self.committed = True
         _atomic_json(
             self.checkpoint_dir / "checkpoint.json",
             {
@@ -217,6 +220,8 @@ class MutationTransaction:
                 "published_artifacts": list(self._published_artifacts or []),
             },
         )
+        self.active = False
+        self.committed = True
         return {
             "status": "committed",
             "before_fingerprint": self.before_fingerprint,

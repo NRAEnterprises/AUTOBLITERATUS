@@ -445,7 +445,7 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
                     "Active mutation transaction cannot register published export; refusing to leave an unbound artifact."
                 )
             register(output_dir, kind="transformers_model_export")
-    except Exception:
+    except BaseException:
         shutil.rmtree(temporary_dir, ignore_errors=True)
         if output_dir.exists() and transaction is not None:
             shutil.rmtree(output_dir, ignore_errors=True)
