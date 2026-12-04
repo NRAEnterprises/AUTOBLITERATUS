@@ -8,6 +8,10 @@ build/
 .mypy_cache/
 .coverage
 htmlcov/
+coverage-*.xml
+coverage-*/
+htmlcov-*/
+verification-*/
 .venv/
 
 # Generated model/runtime artifacts
