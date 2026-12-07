@@ -160,7 +160,13 @@ has elapsed since the last workflow, synchronize with the official `main` branch
 immediately before continuing; synchronize before each build target; update this
 README, the canonical versioning/release evidence, and the dated build-progress
 record; and push the workflow commit at its end after validation. A workflow is
-not complete until local `HEAD` and `origin/main` match and the worktree is clean.
+not complete until local `HEAD` matches both `origin/<current-branch>` and the
+direct remote tip for that branch, and the worktree is clean. Record `origin/main`
+separately with the branch merge base and main-only/branch-only divergence; do
+not require a topic branch's `HEAD` to equal `origin/main`. If main has commits
+beyond the branch merge base, record that and reconcile before the next build
+target. Push topic branches and use a PR rather than pushing directly to protected
+`main`.
 
 ```bash
 make test
@@ -168,6 +174,14 @@ make lint
 make lint-all
 make build
 ```
+
+After pushing the current branch, run `make verify-push` to compare local `HEAD`,
+the remote-tracking branch, and the direct remote branch tip while reporting
+`origin/main` independently. `make test-push-verification` runs the isolated
+regression tests for this check. The read-only
+[topic-push workflow](.github/workflows/push-ref-verification.yml) runs the
+verifier on non-`main` branch pushes; it does not change which checks are required
+by branch protection.
 
 The runner compares full precision, Quanto int8/int4 weight-only, and
 weight-plus-activation int8/int4 controls. Generation throughput is measured

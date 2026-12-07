@@ -2,7 +2,7 @@ PYTHON ?= python3
 PIP ?= $(PYTHON) -m pip
 PYTEST ?= $(PYTHON) -m pytest
 
-.PHONY: help install-dev test test-core test-integration test-quantization lint lint-all build version-check version-patch version-minor version-major benchmark-help clean
+.PHONY: help install-dev test test-core test-integration test-quantization test-push-verification lint lint-all build version-check verify-push version-patch version-minor version-major benchmark-help clean
 
 help:
 	@printf '%s\n' \
@@ -19,13 +19,18 @@ help:
 	  'version-minor    Increment the minor version and synchronize declarations' \
 	  'version-major    Increment the major version and synchronize declarations' \
 	  'benchmark-help    Validate benchmark CLI argument wiring without downloading models' \
-	  'clean             Remove build and test cache products'
+	  'clean             Remove build and test cache products' \
+	  'verify-push       Verify local and remote refs after pushing the current branch' \
+	  'test-push-verification Run tests for the post-push ref verifier'
 
 install-dev:
 	$(PIP) install -e '.[dev,quantization,benchmark]'
 
 test:
 	PYTHONPATH=src $(PYTEST) -q
+
+test-push-verification:
+	$(PYTEST) -q tests/test_push_verification.py
 
 test-core:
 	PYTHONPATH=src $(PYTEST) -q tests/test_cli_validation.py tests/test_run_config.py tests/test_pipeline_edits_and_export.py tests/test_toggle_registry.py tests/test_orchestrator.py tests/test_baseline_regression_audit.py
@@ -47,6 +52,9 @@ build:
 
 version-check:
 	$(PYTHON) scripts/bump_version.py --check
+
+verify-push:
+	$(PYTHON) scripts/verify_push.py
 
 version-patch:
 	$(PYTHON) scripts/bump_version.py --part patch

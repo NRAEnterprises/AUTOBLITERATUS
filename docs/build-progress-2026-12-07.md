@@ -50,3 +50,21 @@ An initial scoped Ruff attempt reported an import-order issue in the added test;
 5. Re-run the full suite in a provisioned project environment and resolve or explicitly isolate the pre-existing repository-wide lint issue.
 
 The discovery-first plan and canonical status are updated alongside this report. Existing authorized modification and validated export remain first-class project goals; unknown evidence must not block unrelated, otherwise-qualified edits.
+
+## Corrected topic-branch push verification — 2026-12-07
+
+Rule 7 in `docs/milestone-plan-3.0.5.md` now requires local `HEAD` to match the current branch’s remote-tracking ref and direct remote tip, while recording `origin/main`, its merge base, and main-only/branch-only divergence independently. Topic-branch `HEAD` is not compared for equality with `origin/main`; main-only advancement is a warning to reconcile before the next build target. The worktree must be clean, and changes go through topic branches and PRs rather than direct pushes to protected `main`.
+
+The bounded implementation adds `scripts/verify_push.py`, `make verify-push`, the focused `make test-push-verification` target, six temporary-bare-repository tests, and `.github/workflows/push-ref-verification.yml`. The workflow runs on non-`main` branch pushes, skips deletions, checks out the pushed branch, binds the verifier to `github.sha`, and requests only `contents: read`. Branch-protection required checks were not changed. Version remains **3.0.5**.
+
+| Check | Result |
+|---|---|
+| `make test-push-verification` | **6 passed in 0.81s**; covers topic tip equality, independent main reporting, main-only advancement warning without false failure, remote topic advancement rejection, dirty worktree rejection, expected event SHA, and main-branch behavior. |
+| `ruff check scripts/verify_push.py tests/test_push_verification.py` | **Passed** (`All checks passed!`). The verifier was marked executable to match its shebang after Ruff initially flagged the missing executable bit. |
+| `python3 -m py_compile scripts/verify_push.py tests/test_push_verification.py` | **Passed**. |
+| `make version-check` | **Passed** (`version consistent: 3.0.5`). |
+| `git diff --check` | **Passed** after the implementation and progress-report edits. |
+| Credential-marker scan of changed paths | **Passed**; no private-key markers or GitHub-token-shaped strings found. |
+| Workflow syntax validation | `actionlint` and YAML-parser packages are not installed in this environment; the workflow was manually reviewed. A live Actions run is still required to validate hosted execution. |
+
+The initial GitHub auth check confirmed that the session token is authenticated as `Nabbey88` and has push permission to the target repository; token contents were not read or persisted. The actual push, `make verify-push` against the pushed tip, hosted Actions result, and final clean-tree confirmation are to be recorded after they complete.

@@ -10,9 +10,13 @@ Current release line: **v3.0.5** (`3.0.5`). Current baseline is the synchronized
 4. Commit only source, tests, documentation, configuration, and curated evidence. Never commit caches, model weights, local databases, credentials, scratch output, or generated distributions unless explicitly curated.
 5. Run the target’s required validation before committing. Record the exact command and result in the milestone or dated evidence document.
 6. Always update `README.md`, canonical versioning/release evidence, and the dated build-progress record during the workflow so they describe the actual state.
-7. Push the commit at the end of every workflow after validation. Verify local `HEAD`, `origin/main`, and the remote commit ID match before reporting completion.
+7. Push the commit at the end of every workflow after validation. After `git fetch origin`, verify that local `HEAD` equals both `origin/<current-branch>` and the direct remote tip from `git ls-remote origin refs/heads/<current-branch>`. Verify the worktree is clean. Record `origin/main` separately with `git merge-base origin/main HEAD` and `git rev-list --left-right --count origin/main...HEAD` (main-only, branch-only). Do not require a topic branch's `HEAD` to equal `origin/main`. If main-only commits exist, record that main has advanced beyond the branch's merge base and reconcile before the next build target. Never push directly to protected `main`; use a topic branch and PR.
 8. A failed, skipped, or environment-blocked check is recorded as such; it is not converted into a pass or completion claim.
 9. Do not claim a milestone complete until its acceptance gates pass.
+
+## Push-ref verification automation
+
+Run `make verify-push` after pushing the checked-out branch; it fetches the main and branch refs, verifies local `HEAD`, the remote-tracking ref, and the direct remote branch tip agree, and reports main SHA, merge base, and divergence separately. The dependency-light regression suite is `make test-push-verification`. `.github/workflows/push-ref-verification.yml` runs the same verifier on non-`main` branch pushes, binding the expected tip to the push event SHA with read-only repository permission. A main-only divergence is a warning requiring reconciliation before the next build target, not a false branch-tip equality failure. This workflow does not alter branch-protection required checks.
 
 ## Version rules
 
