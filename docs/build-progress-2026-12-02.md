@@ -271,3 +271,33 @@ The first Ruff invocation reported `SIM102` for the nested type-check condition.
 The two Draft 2020-12 schema files pass `Draft202012Validator.check_schema`. Valid armed/committed manifest examples and a journal event validate; a committed manifest missing its `after_fingerprint` and a path-traversal artifact entry are rejected. The exact check was a Python snippet using `jsonschema.Draft202012Validator` and `FormatChecker`. PyTorch is unavailable in this sandbox, so the torch-dependent existing topology/transaction test module and the full repository suite were not run; the extracted torch-free guard tests passed directly. No model, export, or recovery behavior is qualified by these documentation/schema tests.
 
 Canonical version declarations remain **3.0.5**; no release bump is appropriate for this draft/test portability slice. The original dirty checkout was preserved; work was prepared separately from synchronized `origin/main`. No other local worktree entries were staged or included.
+
+
+## Phase 3 telemetry-store-focused execution — 2026-12-07
+
+The workflow began by fetching the official repository. Local `main` was clean but behind `origin/main` by four commits; `git pull --ff-only origin main` synchronized it to `54031a16d5e11d588c2cfd442c9160993ea10bc1`. The canonical version check remained `3.0.5`.
+
+The bounded target was `observability/telemetry_store.py`. The focused baseline was **16 passed in 2.51s**, with **232/644 statements (36.0248%)**. The final focused suite added deterministic tests for strict resource and benchmark validation, malformed reports, CSV boundaries, database path protections, reentrant locking, and transaction failures: **71 passed in 1.31s**, with **482/644 (74.8447%)**. Focused Ruff passed.
+
+The broader telemetry collection across store, resource-budget, benchmark, spool, and plugin tests passed **120 tests with 1 optional skip in 9.25s** and measured **608/644 statements (94.4099%)** for telemetry-store. The skip remains `tests/test_telemetry_plugin.py:84` because `pytest-xdist` is optional.
+
+The authoritative complete repository run was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-repository-final.json
+671 passed, 1 skipped in 60.46s
+6468/9289 statements, 69.6307% exact coverage
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+`_96_model_export.py` remained 223/223 (100%). Relative to the authoritative Phase 2 repository evidence, telemetry-store moved from 546/644 to 608/644: **+62 attributable covered statements**. Together with the prior telemetry-spool contribution (+77), Phase B progress is **139/265**; the three-module gate is not met and the pytest-plugin target remains.
+
+The complete-suite synchronized-state delta from Phase 2 is +621 covered statements, but four remote commits were integrated before this workflow, so that aggregate delta is not attributed solely to Phase 3. The exact complete result is below the mathematical >70% threshold of 6503 covered statements; the terminal 70% display is rounding only. Full Phase 3 evidence is in [`docs/coverage-phase3-telemetry-store-2026-12-07.md`](coverage-phase3-telemetry-store-2026-12-07.md).
+
+Required release-line, README, milestone-plan, and build-progress updates were made. The bounded initial commit was `3443aaa`; final lint, whitespace, artifact, version, push, and remote-equality checks are recorded in the closing verification.
+
+## Phase 3 protected-branch delivery
+
+The final Phase 3 commit before delivery documentation was `4ce831291ddf603463db90b4092994a0b67af064`. The required direct push to `origin/main` was attempted and rejected by GitHub branch protection with `GH006: Changes must be made through a pull request`; it is not recorded as a pass. The commit was successfully pushed to `origin/phase3-telemetry-store-coverage`, and PR [#7](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/7) was opened against protected `main`.
+
+`origin/main` remains `54031a16d5e11d588c2cfd442c9160993ea10bc1` pending PR merge. The feature branch worktree is clean and retains the Phase 3 commit. This protected-branch limitation means local `HEAD` cannot equal `origin/main` until an authorized merge occurs.
