@@ -1,6 +1,6 @@
 # Discovery-First Pipeline and Safety Firewall Implementation Plan — v1
 
-**Status:** Implementation plan. Related deterministic-fixture and UTER v1 implementation files currently exist only in the preserved, uncommitted worktree; they are not included or validated by this plan check-in. Existing-evidence adapters, proposal handoff, persistence migration, and end-to-end UTER-to-export continuity remain subsequent work.
+**Status:** The deterministic scalar fixture, UTER v1 schema/validator, and focused tests are ported to topic branch `build/uter-v1-deterministic-evidence-20261207` from synchronized `origin/main` commit `54031a16d5e11d588c2cfd442c9160993ea10bc1`. The focused 12-test suite, schema check, and packaged-wheel check pass. This is a bounded contract implementation, not completion of the plan: existing-evidence adapters, proposal handoff, persistence migration, arbitrary-model qualification, and end-to-end UTER-to-export continuity remain subsequent work.
 **Scope:** Extend discovery and scientific testing into a reproducible evidence-to-proposal path while preserving authorized model modification and validated export as active, first-class outcomes.
 
 ## 1. Product and architecture commitments
@@ -11,7 +11,7 @@ Eligibility is scoped to an exact model snapshot, target set, operation, objecti
 
 ## 2. Planned implementation boundary
 
-The implementation increment described by this plan is expected to introduce the following files. Their presence in a separate local worktree is not evidence that they are committed, tested, packaged, or qualified:
+The initial implementation increment introduced the following files on the current topic branch. Their presence establishes only the specific tested contract below; it does not establish proposal integration, arbitrary-model qualification, or export continuity:
 
 - `tests/fixtures/toy_intervention.py`: deterministic scalar model, snapshot-bound target IDs, disposable-copy masking, source-state fingerprint checks, known regimes, and direct individual/joint measurements.
 - `src/autobliteratus/core/target_evidence_schema_v1.json`: Draft 2020-12 UTER v1 JSON Schema, packaged with the Python distribution.
@@ -94,3 +94,5 @@ Python remains the source of truth for model loading, inventory/probing, evidenc
 - A valid evidence record cannot authorize mutation, and the existing firewall is unchanged.
 - The implementation plan keeps evidence discovery primary and the authorized edit-to-validated-export path co-equal and continuously active.
 - Targeted checks and the strongest runnable export-continuity tests pass. Any skipped check is named with its exact dependency/toolchain reason; no arbitrary-model discovery or export qualification is claimed from the toy fixture.
+
+**Status on 2026-12-07:** The deterministic fixture/schema/validator portion is implemented and its focused 12-test suite passes. An isolated wheel includes the schema and `jsonschema` runtime dependency. The repository-wide `make test` collection is blocked by missing `torch` and `yaml`, and the strongest existing model export/reload integration was not run in this environment. Gate D therefore remains open; this branch does not yet connect UTER records to mutation proposals or establish UTER-linked safe export/reload/model-card continuity. Preserve that continuity as a co-equal project outcome while building the adapters and action-scoped handoff.

@@ -142,3 +142,19 @@ Initial qualification slice completed without promoting the prototype:
 ## Required commit footer information
 
 Commit messages identify the target, not unsupported completion. The accompanying evidence records commit ID, environment, exact command, result, and limitations. Push verification records the remote branch and matching commit ID.
+
+
+## UTER v1 deterministic evidence slice — 2026-12-07 (ongoing)
+
+This is a bounded discovery-first implementation increment on `build/uter-v1-deterministic-evidence-20261207`, based on synchronized `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1`. It adds the deterministic scalar intervention fixture, Draft 2020-12 schema, canonical-record validator and target-binding checks, and focused integration tests. It also declares `jsonschema>=4.18,<5` and packages the schema. The application version remains **3.0.5**.
+
+Validation recorded for this target:
+
+- `PYTHONPATH=src python3 -m pytest -q tests/test_uter_joint_removal_integration.py` — **12 passed in 0.11s**.
+- Scoped `ruff check` for the UTER validator, fixture, and test — **passed**. An initial import-order finding in the added test was corrected before this final run.
+- Draft 2020-12 schema check, Python compilation, `make version-check` (`3.0.5`), and `git diff --check` — **passed**.
+- PEP 517 isolated wheel build — **passed**; verified the wheel contains the UTER schema and declares `Requires-Dist: jsonschema<5,>=4.18`. A first non-isolated attempt failed on the existing string-form license metadata; the metadata was changed to the PEP 621 text-table form, then the isolated build succeeded.
+- `make test` — **blocked during collection**, 22 errors and 1 skip, due to missing `torch` and `yaml` in the available Python environment; the preserved checkout's venv also lacks the project test dependencies. This is not a passing full-suite result.
+- `make lint-all` — **failed** on the unchanged pre-existing Ruff import-order issue in `tests/test_versioning.py`; no unrelated fix was included.
+
+This evidence does not complete M3.1.0 or the discovery-first plan. The existing-evidence adapters, append-only persistence, proposal/review handoff, arbitrary-model evaluation, and Gate D authorized edit-to-safe-export/reload/model-card continuity remain open. UTER evidence or review does not grant mutation authorization. See [`docs/build-progress-2026-12-07.md`](build-progress-2026-12-07.md) and [`docs/implementation-status.md`](implementation-status.md) for the detailed current state and exact limits.

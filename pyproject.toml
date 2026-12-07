@@ -7,8 +7,8 @@ name = "autobliteratus"
 version = "3.0.5"
 description = "Post-ablation architecture-aware quantization-calibrated capability tuning."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
-license = "MIT"
 dependencies = [
     "torch>=2.0",
     "transformers>=4.40",
@@ -16,6 +16,7 @@ dependencies = [
     "peft>=0.10",
     "safetensors>=0.4",
     "pyyaml>=6.0",
+    "jsonschema>=4.18,<5",
     "tomli>=2.0; python_version < '3.11'",
     "numpy>=1.24",
     "tqdm>=4.65",
@@ -39,4 +40,4 @@ where = ["src"]
 include = ["autobliteratus*"]
 
 [tool.setuptools.package-data]
-autobliteratus = ["py.typed", "observability/schema-v1.sql", "core/model_inventory_schema_v1.sql"]
+autobliteratus = ["py.typed", "observability/schema-v1.sql", "core/model_inventory_schema_v1.sql", "core/target_evidence_schema_v1.json"]
