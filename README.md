@@ -175,6 +175,9 @@ make lint-all
 make build
 ```
 
+`make lint-all` runs Ruff over `src/`, `tests/`, and `benchmarks/`; run it after
+changes to any of those areas to catch repository-wide style regressions.
+
 After pushing the current branch, run `make verify-push` to compare local `HEAD`,
 the remote-tracking branch, and the direct remote branch tip while reporting
 `origin/main` independently. `make test-push-verification` runs the isolated

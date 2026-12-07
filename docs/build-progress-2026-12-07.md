@@ -98,3 +98,18 @@ At the time of this audit, the topic branch `build/uter-v1-deterministic-evidenc
 The hosted run for audit commit `4c450d95d883a9553e533c577ce422943456a72e`, [run 47944397742](https://github.com/NRAEnterprises/AUTOBLITERATUS/actions/runs/47944397742), completed with **success**. GitHub emitted a non-blocking Node.js deprecation annotation: `actions/checkout@v4` and `actions/setup-python@v5` target Node.js 20 and are being forced to Node.js 24. Track action/runtime upgrades as a separate CI maintenance task; the check did not fail.
 
 The recovery checkout was clean during the audit. The original dirty checkout remains outside this audit's edit scope. The remaining implementation gates above are still open; no statement here upgrades the deterministic fixture to arbitrary-model discovery, mutation permission, or end-to-end export qualification.
+
+
+## Repository-wide Ruff import-spacing repair — 2026-12-07
+
+The earlier `make lint-all` failure was Ruff `I001` at the import block in `tests/test_versioning.py`. Inspection of `ruff check tests/test_versioning.py --select I --diff` showed that the imports themselves were in the correct order; the cause was one surplus blank line between the final import (`import pytest`) and the module-level `SCRIPT` declaration. Removing that blank line is the complete code fix; no imports or test behavior changed. The README now documents that `make lint-all` checks `src/`, `tests/`, and `benchmarks/`.
+
+| Check | Result |
+|---|---|
+| `ruff check tests/test_versioning.py` | **Passed** (`All checks passed!`). |
+| `PYTHONPATH=src python3 -m pytest -q tests/test_versioning.py` | **10 passed in 0.04s**. |
+| `make lint-all` | **Passed** (`python3 -m ruff check src tests benchmarks`; `All checks passed!`). This supersedes the earlier audit-time lint failure. |
+| `make version-check` | **Passed** (`version consistent: 3.0.5`). |
+| `git diff --check` | **Passed**. |
+
+This repair only closes the repository-wide Ruff blocker. The separate full-suite collection blocker due to missing `torch` and `yaml` is unchanged and remains explicitly unpassed.
