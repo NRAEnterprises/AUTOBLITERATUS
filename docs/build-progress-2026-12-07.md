@@ -65,10 +65,9 @@ The bounded implementation adds `scripts/verify_push.py`, `make verify-push`, th
 | `make version-check` | **Passed** (`version consistent: 3.0.5`). |
 | `git diff --check` | **Passed** after the implementation and progress-report edits. |
 | Credential-marker scan of changed paths | **Passed**; no private-key markers or GitHub-token-shaped strings found. |
-| Workflow syntax validation | `actionlint` and YAML-parser packages are not installed in this environment; the workflow was manually reviewed. A live Actions run is still required to validate hosted execution. |
+| Workflow validation | `actionlint` and YAML-parser packages are not installed locally, so syntax was manually reviewed; hosted execution subsequently succeeded for both pushed commits (runs `47942446742` and `47942606480`). |
 
-The initial GitHub auth check confirmed that the session token is authenticated as `Nabbey88` and has push permission to the target repository; token contents were not read or persisted. The actual push, `make verify-push` against the pushed tip, hosted Actions result, and final clean-tree confirmation are to be recorded after they complete.
-
+The repository-scoped GitHub session was authenticated as `Nabbey88` with push permission. Both pushes used a temporary askpass helper; the helper was deleted afterward, and no token or Git configuration was persisted.
 
 ### Post-push verification addendum
 
@@ -78,3 +77,22 @@ The pending post-push checks above completed for implementation commit `6ab1a76e
 - The verifier separately recorded `origin/main` and the merge base as `54031a16d5e11d588c2cfd442c9160993ea10bc1`; divergence was **0 main-only, 2 branch-only**. No main-only commits needed reconciliation.
 - GitHub Actions run [47942446742](https://github.com/NRAEnterprises/AUTOBLITERATUS/actions/runs/47942446742) for the push-verification workflow completed with **success**.
 - The worktree was clean after that push verification. The push used a temporary askpass helper backed by the authorized session token; the helper was deleted immediately, and no token or Git configuration was persisted.
+
+## Comprehensive report audit — 2026-12-07
+
+The audit found and corrected two stale statements in the preceding validation record: the local workflow-parser limitation remains true, but hosted execution has already succeeded; and the sentence saying push/CI checks were still pending contradicted the post-push addendum.
+
+At the time of this audit, the topic branch `build/uter-v1-deterministic-evidence-20261207` was at `a3f99e16e32e8e32b4bec0da05d5963e36f79958`. After a fresh fetch, local `HEAD`, the remote-tracking topic ref, and the direct remote tip all matched. `origin/main` and the branch merge base are `54031a16d5e11d588c2cfd442c9160993ea10bc1`; divergence is **0 main-only, 3 branch-only**. Both hosted runs completed successfully: [implementation commit `6ab1a76`](https://github.com/NRAEnterprises/AUTOBLITERATUS/actions/runs/47942446742) and [documentation follow-up `a3f99e1`](https://github.com/NRAEnterprises/AUTOBLITERATUS/actions/runs/47942606480).
+
+| Audit check | Result |
+|---|---|
+| `PYTHONPATH=src python3 -m pytest -q tests/test_uter_joint_removal_integration.py tests/test_push_verification.py` | **18 passed in 0.78s**. |
+| Scoped Ruff across UTER and push-verification code/tests | **Passed** (`All checks passed!`). |
+| Python compilation of the UTER and push-verification code/tests | **Passed**. |
+| `make verify-push` | **Passed**; the local and remote topic tips matched, with `origin/main` reported independently. |
+| `make version-check` | **Passed** (`3.0.5`). |
+| `git diff --check HEAD~3..HEAD` | **Passed**. |
+| `make test` | Rechecked after syncing; **exit 2**, collection stopped with **22 errors and 1 skip** in 0.52s because `torch` and `yaml` are unavailable. This remains a blocked full-suite result, not a pass. |
+| `make lint-all` | Rechecked after syncing; **exit 2** on the existing Ruff `I001` import-order finding in `tests/test_versioning.py`. |
+
+The recovery checkout was clean during the audit. The original dirty checkout remains outside this audit's edit scope. The remaining implementation gates above are still open; no statement here upgrades the deterministic fixture to arbitrary-model discovery, mutation permission, or end-to-end export qualification.
