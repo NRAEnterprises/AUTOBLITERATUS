@@ -175,6 +175,11 @@ make lint-all
 make build
 ```
 
+The pytest targets that collect model and quantization tests require the project
+runtime dependencies to be installed. `make test-push-verification` is a focused,
+dependency-light check; both lint targets use Ruff and do not import model
+backends.
+
 `make lint-all` runs Ruff over `src/`, `tests/`, and `benchmarks/`; run it after
 changes to any of those areas to catch repository-wide style regressions.
 

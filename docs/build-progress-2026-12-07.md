@@ -113,3 +113,20 @@ The earlier `make lint-all` failure was Ruff `I001` at the import block in `test
 | `git diff --check` | **Passed**. |
 
 This repair only closes the repository-wide Ruff blocker. The separate full-suite collection blocker due to missing `torch` and `yaml` is unchanged and remains explicitly unpassed.
+
+
+## Full Makefile test and lint target status — 2026-12-07
+
+All seven Makefile test/lint targets were run separately. `git fetch origin` was performed immediately before each target. At the start of the run, the recovery branch was clean at `ab57fe124359f82212d05815640f930d9b248a43`; `origin/main` was `54031a16d5e11d588c2cfd442c9160993ea10bc1`, with divergence **0 main-only, 6 branch-only**. The application version remains **3.0.5**.
+
+| Target | Result |
+|---|---|
+| `make test` | **Blocked** (exit 2); collection stopped with **22 errors and 1 skip in 0.54s**. Missing `torch` blocks model/quantization modules; missing `yaml` also blocks modules requiring YAML. No full-suite tests ran to completion. |
+| `make test-core` | **Blocked** (exit 2); **3 collection errors in 0.13s**, due to missing `torch`. |
+| `make test-integration` | **Blocked** (exit 2); **1 collection error in 0.05s**, due to missing `torch`. |
+| `make test-quantization` | **Blocked** (exit 2); **2 collection errors in 0.06s**, due to missing `torch`. |
+| `make test-push-verification` | **Passed**; **6 passed in 0.74s**. |
+| `make lint` | **Passed**; Ruff reported `All checks passed!` for the selected pipeline, quantization, advanced-stage modules, and tests. |
+| `make lint-all` | **Passed**; `python3 -m ruff check src tests benchmarks` reported `All checks passed!`. |
+
+The test blockers are environment/dependency limitations, not test failures in executed assertions. The dependency-light verifier tests and both lint scopes pass. The full suite remains unverified until the declared runtime dependencies, including `torch` and `pyyaml`, are provisioned.
