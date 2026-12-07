@@ -71,7 +71,7 @@ The repository-scoped GitHub session was authenticated as `Nabbey88` with push p
 
 ### Post-push verification addendum
 
-The pending post-push checks above completed for implementation commit `6ab1a76e7470e0081017ab50cc6a0dbfa849e1f3`:
+Post-push verification for implementation commit `6ab1a76e7470e0081017ab50cc6a0dbfa849e1f3` completed:
 
 - `make verify-push` **passed**. Local `HEAD`, `origin/build/uter-v1-deterministic-evidence-20261207`, and the direct remote topic-branch tip all resolved to `6ab1a76e7470e0081017ab50cc6a0dbfa849e1f3`.
 - The verifier separately recorded `origin/main` and the merge base as `54031a16d5e11d588c2cfd442c9160993ea10bc1`; divergence was **0 main-only, 2 branch-only**. No main-only commits needed reconciliation.
@@ -94,5 +94,7 @@ At the time of this audit, the topic branch `build/uter-v1-deterministic-evidenc
 | `git diff --check HEAD~3..HEAD` | **Passed**. |
 | `make test` | Rechecked after syncing; **exit 2**, collection stopped with **22 errors and 1 skip** in 0.52s because `torch` and `yaml` are unavailable. This remains a blocked full-suite result, not a pass. |
 | `make lint-all` | Rechecked after syncing; **exit 2** on the existing Ruff `I001` import-order finding in `tests/test_versioning.py`. |
+
+The hosted run for audit commit `4c450d95d883a9553e533c577ce422943456a72e`, [run 47944397742](https://github.com/NRAEnterprises/AUTOBLITERATUS/actions/runs/47944397742), completed with **success**. GitHub emitted a non-blocking Node.js deprecation annotation: `actions/checkout@v4` and `actions/setup-python@v5` target Node.js 20 and are being forced to Node.js 24. Track action/runtime upgrades as a separate CI maintenance task; the check did not fail.
 
 The recovery checkout was clean during the audit. The original dirty checkout remains outside this audit's edit scope. The remaining implementation gates above are still open; no statement here upgrades the deterministic fixture to arbitrary-model discovery, mutation permission, or end-to-end export qualification.
