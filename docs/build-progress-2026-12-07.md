@@ -129,4 +129,21 @@ All seven Makefile test/lint targets were run separately. `git fetch origin` was
 | `make lint` | **Passed**; Ruff reported `All checks passed!` for the selected pipeline, quantization, advanced-stage modules, and tests. |
 | `make lint-all` | **Passed**; `python3 -m ruff check src tests benchmarks` reported `All checks passed!`. |
 
-The test blockers are environment/dependency limitations, not test failures in executed assertions. The dependency-light verifier tests and both lint scopes pass. The full suite remains unverified until the declared runtime dependencies, including `torch` and `pyyaml`, are provisioned.
+At the time of this December 7 sweep, the test blockers were environment/dependency limitations, not failures in executed assertions. The dependency-light verifier tests and both lint scopes passed. The full-suite status was later superseded by the isolated run recorded below.
+
+
+## Isolated full-suite validation after installing Quanto build headers — 2026-12-10
+
+A fresh `git fetch origin` before validation confirmed the topic branch at `e3a40492529602f01616a8cf48ff424680c1be75`, matching `origin/build/uter-v1-deterministic-evidence-20261207`. `origin/main` remained `54031a16d5e11d588c2cfd442c9160993ea10bc1`; divergence was **0 main-only, 7 branch-only**. No source changes were made for the test run. Tests ran from temporary `git archive` snapshots so generated checkpoints stayed outside the repository. The original dirty checkout at `/home/ubuntu/AUTOBLITERATUS` remained untouched.
+
+The isolated environment is `/home/ubuntu/.venvs/autobliteratus-20261207`, using Python 3.12.3 and CPU-only PyTorch `2.15.0+cpu`. Installed test dependencies include PyYAML `6.0.4`, Optimum Quanto `0.2.7`, Transformers `5.27.0`, pytest `9.2.0`, DuckDB `2.0.1`, and Ruff `0.17.6`. The initial full run had **629 passed, 1 skipped, 5 failed** because Quanto could not compile `quanto_cpp` without `/usr/include/python3.12/Python.h`. Installing Ubuntu's `python3.12-dev` package (`3.12.3-1ubuntu0.18`) supplied the header; the existing G++ 13.3.0 and Ninja 1.13.2 toolchain then built and loaded `quanto_cpp.so` in the venv.
+
+| Check | Result |
+|---|---|
+| Direct Quanto C++ extension import | **Passed**; `optimum.quanto.library.extensions.cpp.ext.lib` loaded `quanto_cpp.so` from the venv. |
+| Five previously failing Quanto int4 integration cases | **5 passed in 21.80s**. |
+| Full `make test` from the isolated environment | **634 passed, 1 skipped in 19.98s**. The sole skip is `test_xdist_workers_spool_and_controller_collects_once`; `pytest-xdist` is an optional dependency and is absent from this venv. |
+| Release version | Remains **3.0.5**; no version files changed. |
+| `make lint` and `make lint-all` | Both had passed in the December 7 target sweep recorded above. |
+
+The full-suite result supersedes the earlier report that collection was blocked by missing `torch` and `yaml`, and resolves the five int4 failures caused by the missing Python header. The only skipped case requires optional `pytest-xdist`; no test assertion failed. The previously reported UTER implementation gates remain open and unchanged.
