@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autobliteratus.dev/schemas/target-evidence/v1.json",
+  "title": "AUTOBLITERATUS Unified Target Evidence Record v1",
+  "description": "Immutable, snapshot-bound evidence for a model target or explicitly scoped target set. Evidence and review do not grant mutation permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "record_id",
+    "created_at",
+    "model",
+    "target",
+    "claims",
+    "observations",
+    "interventions",
+    "completeness",
+    "risk_assessment",
+    "review",
+    "proposal_refs",
+    "execution_refs",
+    "supersedes",
+    "limitations"
+  ],
+  "properties": {
+    "schema": {"const": "autobliteratus.target-evidence/v1"},
+    "record_id": {"type": "string", "pattern": "^target-evidence:v1:[a-f0-9]{64}$"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "model": {
+      "type": "object",
+      "required": ["structure_id", "snapshot_id", "config_identity", "source_revision", "logical_state_digest", "runtime"],
+      "properties": {
+        "structure_id": {"type": "string", "minLength": 1},
+        "snapshot_id": {"type": "string", "minLength": 1},
+        "config_identity": {"type": "object"},
+        "source_revision": {"type": ["string", "null"]},
+        "logical_state_digest": {
+          "type": "object",
+          "required": ["algorithm", "version", "value"],
+          "properties": {
+            "algorithm": {"type": "string", "minLength": 1},
+            "version": {"type": "string", "minLength": 1},
+            "value": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": true
+        },
+        "source_artifact_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "runtime": {
+          "type": "object",
+          "required": ["framework", "framework_version", "device", "dtype"],
+          "properties": {
+            "framework": {"type": "string", "minLength": 1},
+            "framework_version": {"type": "string", "minLength": 1},
+            "device": {"type": "string", "minLength": 1},
+            "dtype": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "target": {
+      "type": "object",
+      "required": ["kind", "target_id", "snapshot_id", "canonical_path", "aliases", "module_or_tensor_type", "tensor_bindings", "parent_ids", "child_ids", "observed_dataflow_refs", "selection_scope"],
+      "properties": {
+        "kind": {"enum": ["module", "tensor", "subgraph"]},
+        "target_id": {"type": "string", "minLength": 1},
+        "snapshot_id": {"type": "string", "minLength": 1},
+        "canonical_path": {"type": "string", "minLength": 1},
+        "aliases": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "module_or_tensor_type": {"type": "string", "minLength": 1},
+        "tensor_bindings": {"type": "array", "items": {"type": "object"}},
+        "parent_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "child_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "observed_dataflow_refs": {"type": "array", "items": {"type": "string"}},
+        "selection_scope": {"type": "string", "minLength": 1},
+        "shared_weight_groups": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim_id", "taxonomy", "claim", "status", "supporting_evidence_refs", "contradicting_evidence_refs", "source", "scope", "limitations"],
+        "properties": {
+          "claim_id": {"type": "string", "minLength": 1},
+          "taxonomy": {"type": "string", "minLength": 1},
+          "claim": {"type": "string", "minLength": 1},
+          "status": {"enum": ["candidate", "structurally_supported", "experimentally_supported", "contradicted", "unknown", "unsupported"]},
+          "supporting_evidence_refs": {"type": "array", "items": {"type": "string"}},
+          "contradicting_evidence_refs": {"type": "array", "items": {"type": "string"}},
+          "source": {"type": "object"},
+          "scope": {"type": "object"},
+          "limitations": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "observations": {
+      "type": "object",
+      "required": ["inventory_refs", "trace_refs", "capture_status", "environment", "probe_versions", "limitations"],
+      "properties": {
+        "inventory_refs": {"type": "array", "items": {"type": "string"}},
+        "trace_refs": {"type": "array", "items": {"type": "string"}},
+        "capture_status": {"enum": ["complete", "partial", "unknown", "failed", "unsupported"]},
+        "environment": {"type": "object"},
+        "probe_versions": {"type": "array", "items": {"type": "string"}},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "interventions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["intervention_id", "snapshot_id", "target_ids", "operation", "scope", "baseline_run_id", "candidate_run_id", "parent_experiment_ids", "isolated_copy", "before_state_digest", "after_state_digest", "unintended_change", "dataset_fingerprint", "regimes", "status", "failure_reasons", "skip_reasons"],
+        "properties": {
+          "intervention_id": {"type": "string", "minLength": 1},
+          "snapshot_id": {"type": "string", "minLength": 1},
+          "target_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+          "operation": {"enum": ["baseline", "mask", "ablate", "remove", "other"]},
+          "scope": {"enum": ["baseline", "individual", "combination"]},
+          "baseline_run_id": {"type": "string", "minLength": 1},
+          "candidate_run_id": {"type": "string", "minLength": 1},
+          "parent_experiment_ids": {"type": "array", "items": {"type": "string"}},
+          "isolated_copy": {"type": "boolean"},
+          "before_state_digest": {"type": "string", "minLength": 1},
+          "after_state_digest": {"type": "string", "minLength": 1},
+          "unintended_change": {"type": "boolean"},
+          "dataset_fingerprint": {"type": "string", "minLength": 1},
+          "regimes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["regime_id", "examples", "metrics"],
+              "properties": {
+                "regime_id": {"type": "string", "minLength": 1},
+                "input_fingerprint": {"type": "string", "minLength": 1},
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["input", "label", "outcome"],
+                    "properties": {
+                      "input": {"type": "object"},
+                      "label": {},
+                      "outcome": {"type": "object"}
+                    },
+                    "additionalProperties": true
+                  }
+                },
+                "metrics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["name", "unit", "favorable_direction", "evaluator", "sample_count", "baseline_value", "candidate_value", "delta"],
+                    "properties": {
+                      "name": {"type": "string", "minLength": 1},
+                      "unit": {"type": "string", "minLength": 1},
+                      "favorable_direction": {"enum": ["higher", "lower", "target", "none"]},
+                      "evaluator": {"type": "string", "minLength": 1},
+                      "sample_count": {"type": "integer", "minimum": 0},
+                      "baseline_value": {"type": "number"},
+                      "candidate_value": {"type": "number"},
+                      "delta": {"type": "number"},
+                      "uncertainty": {"type": ["object", "null"]}
+                    },
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "interaction": {"type": ["object", "null"]},
+          "resource_outcomes": {"type": "object"},
+          "recovery": {"type": ["object", "null"]},
+          "status": {"enum": ["measured", "partial", "unknown", "failed", "unsupported", "skipped"]},
+          "failure_reasons": {"type": "array", "items": {"type": "string"}},
+          "skip_reasons": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "completeness": {
+      "type": "object",
+      "required": ["scope", "status", "expected", "observed", "missing", "truncated", "scope_complete"],
+      "properties": {
+        "scope": {"type": "string", "minLength": 1},
+        "status": {"enum": ["complete", "partial", "unknown", "failed"]},
+        "expected": {
+          "type": "object",
+          "required": ["intervention_runs", "regimes", "examples", "metrics"],
+          "properties": {
+            "intervention_runs": {"type": "integer", "minimum": 0},
+            "regimes": {"type": "integer", "minimum": 0},
+            "examples": {"type": "integer", "minimum": 0},
+            "metrics": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": true
+        },
+        "observed": {
+          "type": "object",
+          "required": ["intervention_runs", "regimes", "examples", "metrics"],
+          "properties": {
+            "intervention_runs": {"type": "integer", "minimum": 0},
+            "regimes": {"type": "integer", "minimum": 0},
+            "examples": {"type": "integer", "minimum": 0},
+            "metrics": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": true
+        },
+        "missing": {"type": "array", "items": {"type": "object"}},
+        "truncated": {"type": "boolean"},
+        "scope_complete": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "risk_assessment": {
+      "type": "object",
+      "required": ["objective", "measured_risks", "thresholds", "uncertainty", "untested_conditions", "reversibility", "rule_version"],
+      "properties": {
+        "objective": {"type": ["string", "null"]},
+        "measured_risks": {"type": "array", "items": {"type": "object"}},
+        "thresholds": {"type": "array", "items": {"type": "object"}},
+        "uncertainty": {"type": "array", "items": {"type": "object"}},
+        "untested_conditions": {"type": "array", "items": {"type": "string"}},
+        "reversibility": {"type": "object"},
+        "rule_version": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    },
+    "review": {
+      "type": "object",
+      "required": ["status", "reviewer_ref", "reviewed_at", "record_digest_reviewed", "objective", "decision", "rationale", "unresolved_concerns"],
+      "properties": {
+        "status": {"enum": ["not_reviewed", "reviewed"]},
+        "reviewer_ref": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+        "record_digest_reviewed": {"type": ["string", "null"]},
+        "objective": {"type": ["string", "null"]},
+        "decision": {"enum": ["accept_for_proposal", "reject", "request_more_evidence", null]},
+        "rationale": {"type": "array", "items": {"type": "string"}},
+        "unresolved_concerns": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "proposal_refs": {"type": "array", "items": {"type": "object"}},
+    "execution_refs": {"type": "array", "items": {"type": "object"}},
+    "supersedes": {"type": ["string", "null"]},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  }
+}

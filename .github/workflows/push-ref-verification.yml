@@ -1,0 +1,32 @@
+name: Topic Push Ref Verification
+
+on:
+  push:
+    branches-ignore:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify-topic-push:
+    name: Verify pushed topic ref
+    if: ${{ github.event.deleted != true && github.ref_type == 'branch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pushed branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compare local, tracking, and remote topic refs
+        env:
+          PUSH_BRANCH: ${{ github.ref_name }}
+          PUSH_SHA: ${{ github.sha }}
+        run: python3 scripts/verify_push.py --branch "$PUSH_BRANCH" --expected-head "$PUSH_SHA"

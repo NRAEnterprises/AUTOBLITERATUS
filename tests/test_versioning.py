@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-
 SCRIPT = Path(__file__).parents[1] / "scripts" / "bump_version.py"
 SPEC = importlib.util.spec_from_file_location("autobliteratus_bump_version", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None

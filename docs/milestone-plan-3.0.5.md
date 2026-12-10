@@ -10,9 +10,13 @@ Current release line: **v3.0.5** (`3.0.5`). Current baseline is the synchronized
 4. Commit only source, tests, documentation, configuration, and curated evidence. Never commit caches, model weights, local databases, credentials, scratch output, or generated distributions unless explicitly curated.
 5. Run the target’s required validation before committing. Record the exact command and result in the milestone or dated evidence document.
 6. Always update `README.md`, canonical versioning/release evidence, and the dated build-progress record during the workflow so they describe the actual state.
-7. Push the commit at the end of every workflow after validation. Verify local `HEAD`, `origin/main`, and the remote commit ID match before reporting completion.
+7. Push the commit at the end of every workflow after validation. After `git fetch origin`, verify that local `HEAD` equals both `origin/<current-branch>` and the direct remote tip from `git ls-remote origin refs/heads/<current-branch>`. Verify the worktree is clean. Record `origin/main` separately with `git merge-base origin/main HEAD` and `git rev-list --left-right --count origin/main...HEAD` (main-only, branch-only). Do not require a topic branch's `HEAD` to equal `origin/main`. If main-only commits exist, record that main has advanced beyond the branch's merge base and reconcile before the next build target. Never push directly to protected `main`; use a topic branch and PR.
 8. A failed, skipped, or environment-blocked check is recorded as such; it is not converted into a pass or completion claim.
 9. Do not claim a milestone complete until its acceptance gates pass.
+
+## Push-ref verification automation
+
+Run `make verify-push` after pushing the checked-out branch; it fetches the main and branch refs, verifies local `HEAD`, the remote-tracking ref, and the direct remote branch tip agree, and reports main SHA, merge base, and divergence separately. The dependency-light regression suite is `make test-push-verification`. `.github/workflows/push-ref-verification.yml` runs the same verifier on non-`main` branch pushes, binding the expected tip to the push event SHA with read-only repository permission. A main-only divergence is a warning requiring reconciliation before the next build target, not a false branch-tip equality failure. This workflow does not alter branch-protection required checks.
 
 ## Version rules
 
@@ -142,3 +146,19 @@ Initial qualification slice completed without promoting the prototype:
 ## Required commit footer information
 
 Commit messages identify the target, not unsupported completion. The accompanying evidence records commit ID, environment, exact command, result, and limitations. Push verification records the remote branch and matching commit ID.
+
+
+## UTER v1 deterministic evidence slice — 2026-12-07 (ongoing)
+
+This is a bounded discovery-first implementation increment on `build/uter-v1-deterministic-evidence-20261207`, based on synchronized `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1`. It adds the deterministic scalar intervention fixture, Draft 2020-12 schema, canonical-record validator and target-binding checks, and focused integration tests. It also declares `jsonschema>=4.18,<5` and packages the schema. The application version remains **3.0.5**.
+
+Validation recorded for this target:
+
+- `PYTHONPATH=src python3 -m pytest -q tests/test_uter_joint_removal_integration.py` — **12 passed in 0.11s**.
+- Scoped `ruff check` for the UTER validator, fixture, and test — **passed**. An initial import-order finding in the added test was corrected before this final run.
+- Draft 2020-12 schema check, Python compilation, `make version-check` (`3.0.5`), and `git diff --check` — **passed**.
+- PEP 517 isolated wheel build — **passed**; verified the wheel contains the UTER schema and declares `Requires-Dist: jsonschema<5,>=4.18`. A first non-isolated attempt failed on the existing string-form license metadata; the metadata was changed to the PEP 621 text-table form, then the isolated build succeeded.
+- `make test` — **blocked during collection**, 22 errors and 1 skip, due to missing `torch` and `yaml` in the available Python environment; the preserved checkout's venv also lacks the project test dependencies. This is not a passing full-suite result.
+- `make lint-all` — **failed** on the unchanged pre-existing Ruff import-order issue in `tests/test_versioning.py`; no unrelated fix was included.
+
+This evidence does not complete M3.1.0 or the discovery-first plan. The existing-evidence adapters, append-only persistence, proposal/review handoff, arbitrary-model evaluation, and Gate D authorized edit-to-safe-export/reload/model-card continuity remain open. UTER evidence or review does not grant mutation authorization. See [`docs/build-progress-2026-12-07.md`](build-progress-2026-12-07.md) and [`docs/implementation-status.md`](implementation-status.md) for the detailed current state and exact limits.
