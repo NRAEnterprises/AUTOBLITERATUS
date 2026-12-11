@@ -75,6 +75,7 @@ def run_pipeline(
     max_shard_size: str = "5GB",
     plan_only: bool = False,
     stage_options: dict[str, Any] | None = None,
+    _pipeline_graph: dict[str, tuple[str, ...]] | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Run supported tuning stages and write the result to a new directory.
@@ -346,6 +347,29 @@ def run_pipeline(
             for toggle_id, is_enabled in resolved.items()
             if is_enabled and toggle_id != export_id
         ]
+    if _pipeline_graph is not None:
+        unknown_graph_stages = sorted(set(_pipeline_graph) - set(TOGGLES))
+        unknown_graph_dependencies = sorted(
+            {dependency for stage_dependencies in _pipeline_graph.values() for dependency in stage_dependencies}
+            - set(TOGGLES)
+        )
+        if unknown_graph_stages or unknown_graph_dependencies:
+            raise ValueError(
+                "Pipeline graph references unknown toggle IDs: "
+                f"stages={unknown_graph_stages}, dependencies={unknown_graph_dependencies}."
+            )
+        enabled_outside_graph = sorted(
+            stage_id
+            for stage_id, is_enabled in resolved.items()
+            if is_enabled and stage_id not in _pipeline_graph
+        )
+        if enabled_outside_graph:
+            raise ValueError(
+                "Specialty pipeline graph does not define enabled stages: "
+                f"{enabled_outside_graph}."
+            )
+        for stage_id, stage_dependencies in _pipeline_graph.items():
+            dependencies[stage_id] = list(stage_dependencies)
     missing_dependencies = sorted(
         {dep for stage, deps in dependencies.items() for dep in deps if dep not in TOGGLES}
     )
@@ -369,6 +393,27 @@ def run_pipeline(
             if resolved.get(toggle_id, False) and TOGGLES[toggle_id].get("available", False)
         ]
         skipped = [toggle_id for toggle_id, is_enabled in resolved.items() if not is_enabled]
+        plan = {
+            "model_path": model_path,
+            "model_revision": model_revision,
+            "output_dir": effective_output_dir,
+            "operation_graph": planned,
+            "device": device,
+            "device_map": device_map,
+            "max_memory": max_memory,
+            "offload_folder": offload_folder,
+            "max_shard_size": max_shard_size,
+            "unavailable_stages": unavailable_enabled,
+            "evaluation_stages": [
+                stage for stage in (baseline_id, regression_id) if resolved.get(stage, False)
+            ],
+            "audit_dir": str(audit_dir) if resolved.get(audit_id, False) else None,
+        }
+        if _pipeline_graph is not None:
+            plan["dependency_graph"] = {
+                stage_id: list(stage_dependencies)
+                for stage_id, stage_dependencies in _pipeline_graph.items()
+            }
         return {
             "success": not unavailable_enabled,
             "plan_only": True,
@@ -380,22 +425,7 @@ def run_pipeline(
             "model_summary": "Not loaded (--plan-only).",
             "model_modified": False,
             "output_dir": effective_output_dir,
-            "plan": {
-                "model_path": model_path,
-                "model_revision": model_revision,
-                "output_dir": effective_output_dir,
-                "operation_graph": planned,
-                "device": device,
-                "device_map": device_map,
-                "max_memory": max_memory,
-                "offload_folder": offload_folder,
-                "max_shard_size": max_shard_size,
-                "unavailable_stages": unavailable_enabled,
-                "evaluation_stages": [
-                    stage for stage in (baseline_id, regression_id) if resolved.get(stage, False)
-                ],
-                "audit_dir": str(audit_dir) if resolved.get(audit_id, False) else None,
-            },
+            "plan": plan,
         }
 
     selector = RuntimeSelector(toggles=resolved)
