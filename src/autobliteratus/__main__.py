@@ -9,13 +9,21 @@ import sys
 def main(argv: list[str] | None = None) -> int:
     from autobliteratus.cli import parse_args
     from autobliteratus.pipeline import run_pipeline
+    from autobliteratus.pipelines.quantization_export import (
+        run_quantization_export_pipeline,
+    )
 
     args = parse_args(argv)
     if not args.model_path:
         print("--model-path is required for pipeline execution")
         return 1
 
-    result = run_pipeline(
+    runner = (
+        run_quantization_export_pipeline
+        if getattr(args, "pipeline_profile", "general") == "quantization-export"
+        else run_pipeline
+    )
+    result = runner(
         model_path=args.model_path,
         model_revision=getattr(args, "model_revision", None),
         work_dir=args.work_dir,

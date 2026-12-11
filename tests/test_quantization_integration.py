@@ -10,7 +10,9 @@ import pytest
 import torch
 
 from autobliteratus.core.model_mapping_discovery import _model_identity
-from autobliteratus.pipeline import run_pipeline
+from autobliteratus.pipelines.quantization_export import (
+    run_quantization_export_pipeline,
+)
 from autobliteratus.quantization_compat import load_quantized_model
 from autobliteratus.tuning.mapping_promotion_gate import evaluate_mapping_promotion
 
@@ -239,7 +241,7 @@ def test_load_calibrate_edit_export_reload_and_infer(
         if model_kind == "llama" and hidden_size == 16 and quantization == "quanto-int8-weight-only"
         else "5GB"
     )
-    result = run_pipeline(
+    result = run_quantization_export_pipeline(
         model_path=str(source),
         output_dir=str(output),
         quantization=quantization,
