@@ -53,3 +53,18 @@ The full test suite created an untracked `abliterate_workspace/mutation_checkpoi
 | Diff hygiene | `git diff --check` | Passed |
 
 The targeted regressions exercise atomic audit replacement failure with preservation of the old file and temporary-file cleanup; interrupted checkpoint/export staging cleanup; transaction commit/rollback manifest-write retryability; and a pipeline `KeyboardInterrupt` after a mutating stage changes weights, verifying exact state restoration, rolled-back checkpoint metadata, and re-raising of the interruption. No real pretrained-model quality, throughput, or accelerator benchmark was run as part of this increment.
+
+
+## 2026-12-14 — post-sync baseline and Quanto int4 build diagnosis
+
+**Source:** feature head `de9e113`, rebased onto freshly fetched `origin/main` `5aeabad` (12 upstream commits ahead of the previous base). **Environment:** Linux 6.18.38+ aarch64; Python 3.12.3; PyTorch 2.15.0+cu132; Transformers 5.27.1; Accelerate 1.16.0; Optimum Quanto 0.2.7; Ninja 1.13.2; pytest 9.2.0; Ruff 0.17.7. CPU runner only; CUDA unavailable.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite excluding the five known Quanto int4 integration cases | `export PATH="$PWD/.venv-auto/bin:$PATH" PYTHONPATH=src; python -m pytest -q --deselect='tests/test_quantization_integration.py::test_load_calibrate_edit_export_reload_and_infer[llama-16-1-quanto-int4]' --deselect='tests/test_quantization_integration.py::test_load_calibrate_edit_export_reload_and_infer[llama-16-1-quanto-int4-weight-only]' --deselect='tests/test_quantization_integration.py::test_load_calibrate_edit_export_reload_and_infer[llama-32-2-quanto-int4]' --deselect='tests/test_quantization_integration.py::test_load_calibrate_edit_export_reload_and_infer[mistral-16-1-quanto-int4]' --deselect='tests/test_quantization_integration.py::test_load_calibrate_edit_export_reload_and_infer[qwen2-16-1-quanto-int4]'` | 643 passed, 0 failed, 1 skipped, 5 deselected (36.43 s). Clean baseline for the rebased branch excluding exactly those five cases. |
+| Quanto extension loader reproduction | Accessed `optimum.quanto.library.extensions.cpp.ext.lib` in the installed venv | Compilation fails before linking with `fatal error: Python.h: No such file or directory`; the extension's generated build targets `/usr/include/python3.12`, where `Python.h` is absent. `quanto_cpp.so` is therefore never produced. Ninja is installed in the venv; these CPU C++ sources do not require CUDA. |
+| Ruff | `ruff check src tests benchmarks` | Passed |
+
+**Root cause and fix proposal:** the missing `.so` is downstream of a failed C++ compile, caused by absent CPython 3.12 development headers at the active interpreter's configured include directory. Provision headers matching that exact interpreter (plus a C++ compiler and Ninja) in the runner/container, add an explicit header/build preflight to CI, rebuild and verify `quanto_cpp.so`, then rerun the five int4 integration cases and full suite. Do not copy headers from a different Python ABI. No system headers were installed for this diagnosis.
+
+**Code review:** atomic temp-file replacement and post-manifest transaction state changes look correct for the exercised process-interruption paths; rollback restores and fingerprints the original weights before publishing terminal metadata, while pipeline cancellation attempts rollback and re-raises the original exception. Follow-up opportunities: fsync the containing directory after replacement/rename for power-loss durability, and widen the pipeline `try` over transaction/context setup to avoid an armed orphan checkpoint if cancellation lands before orchestration begins.
