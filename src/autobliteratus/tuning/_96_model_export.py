@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
-import errno
 import hashlib
 import json
 import math
 import os
 import re
 import shutil
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from autobliteratus.tuning.mutation_transaction import (
+    _fsync_directory,
+    _fsync_tree,
+    _remove_owned_directory,
+    _rename_without_replacing,
+)
 
 TOGGLE = {
     "id": "tuning.model_export",
@@ -50,43 +57,7 @@ def _publish_without_replacing(source: Path, target: Path) -> None:
     """Atomically publish a directory without replacing an existing path."""
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"Output directory already exists: {target}")
-
-    # Linux renameat2(RENAME_NOREPLACE) closes the check/rename race. Fall
-    # back to a second existence check on platforms that lack the syscall.
-    try:
-        import ctypes
-
-        libc = ctypes.CDLL(None, use_errno=True)
-        renameat2 = getattr(libc, "renameat2", None)
-        if renameat2 is not None:
-            renameat2.argtypes = [
-                ctypes.c_int,
-                ctypes.c_char_p,
-                ctypes.c_int,
-                ctypes.c_char_p,
-                ctypes.c_uint,
-            ]
-            renameat2.restype = ctypes.c_int
-            result = renameat2(
-                -100,
-                os.fsencode(source),
-                -100,
-                os.fsencode(target),
-                1,  # RENAME_NOREPLACE
-            )
-            if result == 0:
-                return
-            error_number = ctypes.get_errno()
-            if error_number == errno.EEXIST:
-                raise FileExistsError(error_number, os.strerror(error_number), str(target))
-            if error_number not in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP):
-                raise OSError(error_number, os.strerror(error_number), str(target))
-    except AttributeError:
-        pass
-
-    if target.exists() or target.is_symlink():
-        raise FileExistsError(f"Output directory already exists: {target}")
-    os.rename(source, target)
+    _rename_without_replacing(source, target)
 
 
 def _save_model_for_export(model, output_dir: Path, max_shard_size: str) -> None:
@@ -328,11 +299,16 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
             f"Insufficient free disk space for export: estimated at least {required_bytes:,} bytes, "
             f"but only {free_bytes:,} bytes are available in {output_dir.parent}."
         )
-    temporary_dir = Path(
-        tempfile.mkdtemp(prefix=f".{output_dir.name}.staging-", dir=str(output_dir.parent))
-    )
-    transaction = context.get("mutation_transaction")
+    temporary_dir: Path | None = None
+    temporary_identity: tuple[int, int] | None = None
+    published_output_identity: tuple[int, int] | None = None
     try:
+        temporary_dir = Path(
+            tempfile.mkdtemp(prefix=f".{output_dir.name}.staging-", dir=str(output_dir.parent))
+        )
+        temporary_stat = temporary_dir.lstat()
+        temporary_identity = (temporary_stat.st_dev, temporary_stat.st_ino)
+        transaction = context.get("mutation_transaction")
         _save_model_for_export(
             adapter.handle.model,
             temporary_dir,
@@ -434,21 +410,49 @@ def export_model(adapter: Any, context: dict[str, Any]) -> dict[str, Any]:
             json.dumps(manifest, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        _fsync_tree(temporary_dir)
 
         # Temporary and final directories share a parent/filesystem, so this
         # publishes the complete validated result in one rename operation.
+        published_output_identity = temporary_identity
         _publish_without_replacing(temporary_dir, output_dir)
+        _fsync_directory(output_dir.parent)
         if transaction is not None:
             register = getattr(transaction, "register_published_artifact", None)
             if not callable(register):
                 raise RuntimeError(
                     "Active mutation transaction cannot register published export; refusing to leave an unbound artifact."
                 )
-            register(output_dir, kind="transformers_model_export")
-    except BaseException:
-        shutil.rmtree(temporary_dir, ignore_errors=True)
-        if output_dir.exists() and transaction is not None:
-            shutil.rmtree(output_dir, ignore_errors=True)
+            register(
+                output_dir,
+                kind="transformers_model_export",
+                expected_identity=published_output_identity,
+            )
+    except BaseException as export_error:
+        if temporary_dir is not None:
+            if temporary_identity is None:
+                try:
+                    temporary_stat = temporary_dir.lstat()
+                    if stat.S_ISDIR(temporary_stat.st_mode):
+                        temporary_identity = (temporary_stat.st_dev, temporary_stat.st_ino)
+                except (OSError, RuntimeError) as cleanup_error:
+                    export_error.add_note(f"Could not establish staging ownership for cleanup: {cleanup_error!r}")
+            if temporary_identity is not None:
+                try:
+                    if not _remove_owned_directory(temporary_dir, temporary_identity):
+                        export_error.add_note(
+                            f"Staging directory identity changed; it was preserved at {temporary_dir}."
+                        )
+                except (OSError, RuntimeError) as cleanup_error:
+                    export_error.add_note(f"Staging cleanup failed safely: {cleanup_error!r}")
+        if published_output_identity is not None:
+            try:
+                if not _remove_owned_directory(output_dir, published_output_identity):
+                    export_error.add_note(
+                        f"Output path changed during publication and was preserved: {output_dir}."
+                    )
+            except (OSError, RuntimeError) as cleanup_error:
+                export_error.add_note(f"Published-output cleanup failed safely: {cleanup_error!r}")
         raise
 
     result = {
