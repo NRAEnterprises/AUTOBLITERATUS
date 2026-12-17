@@ -218,3 +218,8 @@ Final validation passed:
 - Optional skips: 17 unavailable `optimum.quanto` cases and 1 optional `pytest-xdist` case.
 
 The separate three-module Phase B attribution gate remains **221/265**, not complete; **44 attributable statements remain**. The next source-file targets are `src/autobliteratus/observability/telemetry_spool.py` (bounded-reader, lock/lease, rollback, pending recovery, severity, and cleanup-failure branches) and `src/autobliteratus/observability/telemetry_store.py` (resource validation, persistence, query, malformed-report, and failure-metadata branches). `pytest_plugin.py` is complete at 142/142. The Cloudflare inspection remains explicitly skipped and unresolved due to the CAPTCHA/sign-in loop.
+
+
+### PR #10 remote status after final push
+
+GitHub CLI verified PR #10 is open at `c47f218c3335dd5af6730a8ef851da04a91be5e0` against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It remains `BLOCKED` and `REVIEW_REQUIRED`. The current check snapshot has one failing Kilo Code Review and six pending checks (five CodeQL jobs and Topic Push Ref Verification); no merge or successful remote validation is claimed.

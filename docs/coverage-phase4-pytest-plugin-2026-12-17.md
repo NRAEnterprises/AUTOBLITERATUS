@@ -179,3 +179,8 @@ Ruff: passed for tests/test_model_inventory.py
 The exact JSON result is **6,596/9,419 statements = 70.028665%**, strictly above 70%. At this denominator, the gate requires 6,594 covered statements; the margin is **+2 statements**. The 18 skips remain 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case, recorded as skips rather than passes. Module measurements are: `model_inventory.py` **746/791**, `telemetry_spool.py` **507/563**, `telemetry_store.py` **546/644**, and `pytest_plugin.py` **142/142**.
 
 The attributable Phase B contribution remains **221/265**, with **44 statements outstanding**; the strict aggregate gate is met independently. Coverage execution evidence does not qualify production readiness, backend/accelerator support, universal model support, real-model quality/safety, or delta-stage promotion.
+
+
+## Post-push PR #10 check snapshot
+
+GitHub CLI after push reports PR #10 open at head `c47f218c3335dd5af6730a8ef851da04a91be5e0`, based on `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. The PR remains `BLOCKED` with `REVIEW_REQUIRED`; no merge is claimed. Remote checks currently show **1 failing** (`Kilo Code Review`), **6 pending** (five CodeQL jobs and Topic Push Ref Verification), and **0 successful, 0 skipped, 0 cancelled** in the CLI summary. The remote commit was verified through GitHub API and includes the required Manus co-author trailer.
