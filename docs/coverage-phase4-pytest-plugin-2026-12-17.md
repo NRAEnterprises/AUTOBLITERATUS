@@ -1,0 +1,124 @@
+# Coverage Phase 4 — `observability/pytest_plugin.py`
+
+**Date:** 2026-12-17
+**Release line:** `v3.0.5` / `3.0.5`
+**Target:** `src/autobliteratus/observability/pytest_plugin.py`
+**Branch:** `phase4-pytest-plugin-coverage`
+
+## Scope
+
+This bounded Phase 4 slice adds deterministic contract-backed tests to `tests/test_telemetry_plugin.py`. The new tests cover option registration, valid and invalid source revisions, disabled mode, controller and worker configuration, missing worker configuration, active-lease rejection, recovery cleanup, xdist configuration propagation, retry and duration normalization, failure fingerprint boundaries, report filtering and outcome normalization, collection events, controller and worker session finalization, lease release, cleanup, and unconfigure behavior.
+
+The existing subprocess tests remain in place and continue to assert redaction, persistence, concurrent sessions, orphan recovery, and the optional xdist boundary. No production implementation changes were made.
+
+## Baseline and focused result
+
+The first focused command after reconstructing the official Phase 3 branch was initially environment-blocked because the sandbox reset removed `pytest`. The required test tooling (`pytest`, `pytest-cov`, Ruff, and DuckDB) was provisioned from PyPI without changing repository files. The first successful broader telemetry baseline measured `pytest_plugin.py` at **63/142 statements (44.37%)**, with 79 missed statements:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_plugin.py tests/test_telemetry_spool.py \
+  tests/test_telemetry_store.py tests/test_resource_budget_telemetry.py \
+  tests/test_benchmark_telemetry.py \
+  --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/telemetry-before.json \
+  --cov-report=term-missing
+
+120 passed, 1 skipped in 12.59s
+pytest_plugin.py: 63/142 statements, 44.37%
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+```
+
+The initial focused-only baseline command also completed the existing three tests and one optional skip but emitted a non-failing no-data warning because the plugin is loaded only in subprocesses; its JSON report was not produced. The broader baseline above is the authoritative line-level baseline because it includes the imported plugin module and the existing telemetry collection.
+
+Final focused result:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_plugin.py \
+  --cov=autobliteratus.observability.pytest_plugin \
+  --cov-report=json:/tmp/autobliteratus-phase4/pytest-plugin-final.json \
+  --cov-report=term-missing
+
+9 passed, 1 skipped in 3.78s
+pytest_plugin.py: 142/142 statements, 100.0000%
+SKIPPED [1] tests/test_telemetry_plugin.py:85: pytest-xdist is optional
+```
+
+Attributable Phase 4 contribution: **+79 covered statements**, **-79 missed statements**, and **+55.6338 percentage points** relative to the authoritative imported-module baseline.
+
+## Broader telemetry result
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_store.py tests/test_resource_budget_telemetry.py \
+  tests/test_benchmark_telemetry.py tests/test_telemetry_spool.py \
+  tests/test_telemetry_plugin.py \
+  --cov=autobliteratus.observability.telemetry_spool \
+  --cov=autobliteratus.observability.telemetry_store \
+  --cov=autobliteratus.observability.pytest_plugin \
+  --cov-report=json:/tmp/autobliteratus-phase4/broader-final.json \
+  --cov-report=term-missing
+
+126 passed, 1 skipped in 9.20s
+```
+
+The exact broader JSON result is **1,252/1,349 statements (92.8095%)**:
+
+| Module | Statements | Covered | Exact coverage |
+|---|---:|---:|---:|
+| `telemetry_spool.py` | 563 | 504 | 89.5204% |
+| `telemetry_store.py` | 644 | 606 | 94.0994% |
+| `pytest_plugin.py` | 142 | 142 | 100.0000% |
+| **Total** | **1,349** | **1,252** | **92.8095%** |
+
+The telemetry-store broader count differs from the Phase 3 synchronized-state measurement because this fresh run used the reconstructed branch and current dependency environment; this report does not reattribute prior store coverage to Phase 4.
+
+## Complete repository result
+
+The first complete-suite attempt was blocked during collection because the reset removed `torch`, `safetensors`, `PyYAML`, and related declared runtime dependencies. After provisioning the project’s declared `dev`, `observability`, and `benchmark` dependencies, the clean rerun passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final.json \
+  --cov-report=term-missing
+
+660 passed, 18 skipped in 56.60s
+```
+
+Skips were explicitly recorded:
+
+- 17 `tests/test_quantization_integration.py:94` cases: `optimum.quanto` is optional and unavailable in this environment.
+- 1 `tests/test_telemetry_plugin.py:85`: `pytest-xdist` is optional and unavailable.
+
+The exact complete-suite JSON result is **6,458/9,289 statements (69.5231% exact; 70% terminal display)**. `_96_model_export.py` remained **223/223 (100%)**. Strictly exceeding 70% still requires **6,503 covered statements**, so the repository-wide aggregate gate remains short by 45 covered statements. The aggregate result is reported as a current synchronized-state measurement and is not attributed solely to this test file.
+
+## Phase B contribution gate
+
+The governing three-module Phase B gate requires **265 newly covered statements** across the spool, store, and plugin modules. The attributable contributions are:
+
+| Module | Attributable contribution |
+|---|---:|
+| `telemetry_spool.py` — Phase 2 | +77 |
+| `telemetry_store.py` — Phase 3 | +62 |
+| `pytest_plugin.py` — Phase 4 | +79 |
+| **Total** | **218/265** |
+
+The Phase B gate is **not met**. The remaining contribution requirement is **47 covered statements**. This Phase 4 target is complete at 100% module coverage, but it does not justify claiming completion of the broader three-module contribution gate.
+
+## Validation
+
+- Focused pytest-plugin suite: passed, 9 tests and 1 documented optional skip.
+- Broader telemetry suite: passed, 126 tests and 1 documented optional skip.
+- Complete repository suite: passed, 660 tests and 18 documented optional skips after dependency provisioning.
+- Focused Ruff: passed for `tests/test_telemetry_plugin.py` and `src/autobliteratus/observability/pytest_plugin.py`.
+- `git diff --check`: passed.
+- `python3 scripts/bump_version.py --check`: `version consistent: 3.0.5`.
+- No source implementation changes, generated coverage files, databases, model artifacts, or scratch workspaces are included in the commit.
+
+## Delivery and limitations
+
+This workflow began by fetching the official repository and reconstructing the clean Phase 3 feature branch at `ac8602f4370852a38778d11058fcd014683a6b04` after a sandbox reset removed the local Git checkout. The restored README and Phase 3 documentation matched the remote branch byte-for-byte before work began.
+
+The Phase 4 work is delivered through a new protected-branch pull request. Direct pushes to `main` remain unavailable. Coverage is statement-execution evidence only; it does not establish production readiness, backend or accelerator qualification, universal model support, real-model quality or safety, or promotion of the report-only delta stage.

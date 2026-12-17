@@ -271,3 +271,41 @@ The first Ruff invocation reported `SIM102` for the nested type-check condition.
 The two Draft 2020-12 schema files pass `Draft202012Validator.check_schema`. Valid armed/committed manifest examples and a journal event validate; a committed manifest missing its `after_fingerprint` and a path-traversal artifact entry are rejected. The exact check was a Python snippet using `jsonschema.Draft202012Validator` and `FormatChecker`. PyTorch is unavailable in this sandbox, so the torch-dependent existing topology/transaction test module and the full repository suite were not run; the extracted torch-free guard tests passed directly. No model, export, or recovery behavior is qualified by these documentation/schema tests.
 
 Canonical version declarations remain **3.0.5**; no release bump is appropriate for this draft/test portability slice. The original dirty checkout was preserved; work was prepared separately from synchronized `origin/main`. No other local worktree entries were staged or included.
+
+## Phase 4 pytest-plugin-focused execution — 2026-12-17
+
+The workflow first synchronized with the official repository and inspected PR #7. A sandbox reset had removed the local Git checkout and installed packages; the checkout was reconstructed from the official `phase3-telemetry-store-coverage` branch at `ac8602f4370852a38778d11058fcd014683a6b04`. The restored README and Phase 3 evidence files matched the remote branch byte-for-byte. Version `3.0.5` was preserved.
+
+The bounded target was `observability/pytest_plugin.py`. The initial focused command completed the existing three tests and one optional skip but could not emit module coverage because the plugin is loaded in subprocesses. The authoritative imported-module baseline came from the broader telemetry collection: **63/142 statements (44.37%)**, with 79 missed statements. The first attempt was environment-blocked because `pytest` had been removed by the reset; `pytest`, `pytest-cov`, Ruff, and DuckDB were provisioned without repository changes.
+
+The Phase 4 tests added deterministic direct-hook contracts for option registration, source revisions, disabled mode, controller/worker setup, active leases, recovery cleanup, xdist propagation, retry/duration normalization, report filtering, collection events, session finalization, and unconfigure cleanup. The final focused result was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_plugin.py \
+  --cov=autobliteratus.observability.pytest_plugin \
+  --cov-report=term-missing \
+  --cov-report=json:/tmp/autobliteratus-phase4/pytest-plugin-final.json
+9 passed, 1 skipped in 3.78s
+142/142 statements, 100.0000% exact coverage
+SKIPPED [1] tests/test_telemetry_plugin.py:85: pytest-xdist is optional
+```
+
+The attributable Phase 4 contribution is **+79 covered statements**, **-79 missed statements**, and **+55.6338 percentage points** relative to the imported-module baseline.
+
+The broader telemetry collection passed **126 tests with 1 optional skip in 9.20s** and measured **1,252/1,349 statements (92.8095%)** across spool, store, and plugin. The complete-suite run initially failed collection because the reset had removed Torch and related runtime dependencies, then reached a remaining `datasets` blocker; after provisioning the declared project and benchmark dependencies, the clean rerun passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=term-missing \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final.json
+660 passed, 18 skipped in 56.60s
+6458/9289 statements, 69.5231% exact coverage (70% terminal display)
+```
+
+The 18 skips are 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case. `_96_model_export.py` remained 223/223 (100%). Strictly exceeding 70% still requires 6,503 covered statements, so the aggregate threshold remains short by 45 statements. The complete run is a synchronized-state measurement, not a claim that the aggregate change came solely from Phase 4.
+
+Phase B attribution is now **218/265**: telemetry spool +77, telemetry store +62, and pytest plugin +79. The three-module Phase B gate therefore remains **not met**, with 47 attributable covered statements outstanding. Full exact evidence is in [`docs/coverage-phase4-pytest-plugin-2026-12-17.md`](coverage-phase4-pytest-plugin-2026-12-17.md).
+
+Focused Ruff passed for the changed test and plugin files, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. No production implementation or generated artifacts were included.
+
+The final documentation-amended Phase 4 commit was pushed to `origin/phase4-pytest-plugin-coverage`, and PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) was opened against the current protected `main` tip; local and remote branch equality was verified after the push.
