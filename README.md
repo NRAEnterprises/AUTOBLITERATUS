@@ -381,3 +381,17 @@ The separate Phase B three-module attribution gate remains open at **221/265**, 
 
 
 The post-push GitHub CLI snapshot confirms PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) is open at `c47f218c3335dd5af6730a8ef851da04a91be5e0` against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It remains `BLOCKED` and `REVIEW_REQUIRED`. Remote checks currently show one failing Kilo Code Review and six pending checks (five CodeQL jobs plus Topic Push Ref Verification); no merge or passing remote check set is claimed.
+
+### 2026-12-17 PR #10 check diagnosis and Phase B target map
+
+The failing **Kilo Code Review** check was diagnosed from its check-run record and its bot comment on PR #10. The conclusion is `action_required`, the output title is *Insufficient credits to run review*, and the summary is *Review could not start because the account has insufficient credits.* The bot comment repeats that the review did not run and offers adding credits or switching to a free model. The pull request has **zero review comments and zero annotations**, so the check reports no code defect: it fails before analysis begins and cannot be cleared by changing the diff.
+
+The required fixes are account- or configuration-level:
+
+1. Add credits at `app.kilo.ai` or switch the reviewer to a free model, then re-run the check on head `d485b3e`.
+2. Remove Kilo from the required-check set for `main` if it is not intended to gate merges.
+3. Dismiss or override the check through branch-protection administration if the organization accepts an unaudited review.
+
+A fresh GitHub CLI snapshot on 2026-12-17 for head `d485b3e` shows the earlier pending checks resolved: **2 failing, 7 successful, 1 skipped, 0 pending**. The five CodeQL jobs and Topic Push Ref Verification all passed. The second failure is the Cloudflare `Workers Builds` job for `d485b3e` (failed, not deployed), whose logs remain uninspected per the user's Cloudflare skip. CodeRabbit is skipped because the repository is below its automatic-review threshold.
+
+The remaining **44 attributable Phase B statements** were resolved to exact clusters from the authoritative coverage JSON. `telemetry_spool.py` has 56 missed statements overall; the gate-eligible clusters are bounded reader limits and OSError breaks (18, lines 351–392), file lock acquire/release including Windows paths (7, 419–444), pending-spool candidate skips (5, 841–859), directory fsync unsupported-errno handling (4, 100–123), collector transaction rollback (3, 822–824), read-lock and lease state (3, 476–489), private spool directory creation failures (3, 128–145), and validation/severity/cleanup returns (13, 189–305, 412–413, 542–605, 879). `telemetry_store.py` has 98 missed statements, clustered as resource-budget report rejections (17, 253–355), missing-metric validation (16, 370–397), writer-lock timeout and Windows unlock (10, 699–724), benchmark CSV normalization failures (9, 580–633), benchmark JSON rejections (8, 531–573), benchmark field coercion (15, 442–511), resource number and failure-metadata coercion (9, 192–230), and schema/symlink/CSV/rollback guards (14, 736–1083). Windows-only locking branches cannot execute on the Linux runner and need platform-conditional tests rather than coverage exclusions.

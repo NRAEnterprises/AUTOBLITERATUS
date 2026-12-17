@@ -184,3 +184,28 @@ The attributable Phase B contribution remains **221/265**, with **44 statements 
 ## Post-push PR #10 check snapshot
 
 GitHub CLI after push reports PR #10 open at head `c47f218c3335dd5af6730a8ef851da04a91be5e0`, based on `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. The PR remains `BLOCKED` with `REVIEW_REQUIRED`; no merge is claimed. Remote checks currently show **1 failing** (`Kilo Code Review`), **6 pending** (five CodeQL jobs and Topic Push Ref Verification), and **0 successful, 0 skipped, 0 cancelled** in the CLI summary. The remote commit was verified through GitHub API and includes the required Manus co-author trailer.
+
+
+## PR #10 check diagnosis — Kilo Code Review
+
+The failing `Kilo Code Review` check was inspected through the GitHub check-run API and the pull-request timeline rather than inferred from the CLI label. For head `d485b3ed4a50d21565a416b64782c68bc9ec308d` the check run reports conclusion `action_required`, output title *Insufficient credits to run review*, and summary *Review could not start because the account has insufficient credits.* The bot's issue comment on PR #10 says the same thing and offers adding credits or switching to a free model.
+
+There are **no review records, no review comments, and no check annotations** on the pull request. The check therefore contains no code finding to fix: it aborts before analysis, so no change to the diff, tests, or documentation can turn it green.
+
+Required fixes, in order of directness:
+
+1. **Restore reviewer capacity.** Add credits at `app.kilo.ai` or switch the reviewer to a free model, then re-run the check on the current head.
+2. **Adjust the gate.** If Kilo is not intended to block merges, remove it from the required status checks for `main`.
+3. **Administrative override.** Dismiss or override the check through branch-protection administration, accepting an unaudited review.
+
+A fresh GitHub CLI snapshot for head `d485b3e` shows the previously pending checks have resolved: **2 failing, 7 successful, 1 skipped, 0 pending**. All five CodeQL jobs and Topic Push Ref Verification passed. The second failure is the Cloudflare `Workers Builds` job for `d485b3e` (failed, not deployed), which remains uninspected per the user's Cloudflare skip. CodeRabbit is skipped because the repository is below its automatic-review threshold.
+
+## Exact remaining Phase B statement map
+
+The 44 attributable statements were resolved to concrete clusters from the authoritative coverage JSON. `telemetry_spool.py` holds 56 missed statements in total and `telemetry_store.py` holds 98; the gate counts only the attributable subset, so the two totals are not the Phase B requirement.
+
+`telemetry_spool.py` clusters: bounded reader record/byte limits and OSError breaks (18, lines 351–392); file lock acquire/release including Windows paths (7, 419–444); pending-spool candidate skips (5, 841–859); directory fsync unsupported-errno handling (4, 100–123); collector transaction rollback (3, 822–824); read-lock and lease state (3, 476–489); private spool directory creation failures (3, 128–145); validation, severity, and cleanup returns (13, 189–305, 412–413, 542–605, 879).
+
+`telemetry_store.py` clusters: resource-budget report rejections (17, 253–355); missing-metric validation (16, 370–397); writer-lock timeout and Windows unlock (10, 699–724); benchmark CSV normalization failures (9, 580–633); benchmark JSON rejections (8, 531–573); benchmark field coercion (15, 442–511); resource number and failure-metadata coercion (9, 192–230); schema, symlink, CSV-ledger, rollback, and extension guards (14, 736–1083).
+
+The Windows-only locking branches cannot execute on the Linux runner and require platform-conditional tests; they must not be silenced with coverage exclusions or pragmas.
