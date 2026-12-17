@@ -156,3 +156,26 @@ The skips remain 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist
 ### Cloudflare limitation
 
 PR #10's Cloudflare Workers build for commit `fe360c2` was recorded as failed and not deployed. The Cloudflare dashboard was attempted for read-only log inspection, but the authenticated session entered a CAPTCHA loop and then redirected to sign-in. The user directed this workflow to skip the Cloudflare process. The underlying build-log cause therefore remains externally uninspected; this is recorded as blocked, not passed or resolved.
+
+
+## Phase B / aggregate closure follow-up — final authoritative run
+
+The final bounded follow-up extended `tests/test_model_inventory.py` with deterministic contracts for adapter availability and exceptions, invalid probe measurements, configuration/enumeration fallbacks, tensor serialization/metadata errors, profile-validation rejection, guarded fingerprint failure, FX tracing failure, schema absence, and persisted module-record readback. No production source implementation changed.
+
+The remaining **44 attributable Phase B statements** are still in the telemetry modules. `pytest_plugin.py` is complete at 142/142, so the specific next source targets are:
+
+- `src/autobliteratus/observability/telemetry_spool.py`: bounded-reader OSError and limit branches (351–392), validation/OSError handling (403–413), lock and lease rejection/read-lock paths (419–543), event-severity and transaction rollback paths (822–824), pending-spool recovery (837–866), and cleanup-failure handling (869–884).
+- `src/autobliteratus/observability/telemetry_store.py`: resource-number/double/failure-metadata validation (192–397), persistence/query failure paths (442–633), and remaining resource-budget/report branches (699–828, 982–984, 1028, 1081–1083).
+
+The final complete run was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final-authoritative.json
+653 passed, 18 skipped
+Ruff: passed for tests/test_model_inventory.py
+```
+
+The exact JSON result is **6,596/9,419 statements = 70.028665%**, strictly above 70%. At this denominator, the gate requires 6,594 covered statements; the margin is **+2 statements**. The 18 skips remain 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case, recorded as skips rather than passes. Module measurements are: `model_inventory.py` **746/791**, `telemetry_spool.py` **507/563**, `telemetry_store.py` **546/644**, and `pytest_plugin.py` **142/142**.
+
+The attributable Phase B contribution remains **221/265**, with **44 statements outstanding**; the strict aggregate gate is met independently. Coverage execution evidence does not qualify production readiness, backend/accelerator support, universal model support, real-model quality/safety, or delta-stage promotion.

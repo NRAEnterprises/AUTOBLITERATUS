@@ -203,3 +203,18 @@ Validation evidence:
 - Phase B attribution: **221/265**, leaving 44 attributable statements; the Phase B gate remains unmet.
 - `_96_model_export.py`: **223/223**.
 - Cloudflare Workers build log inspection for PR #10 was externally blocked by a CAPTCHA loop/sign-in redirect and was skipped at user direction; the failed/not-deployed status remains unresolved.
+
+
+### Phase B / strict aggregate coverage follow-up — final evidence (2026-12-17)
+
+The bounded follow-up remained test/documentation-only and preserved release line `3.0.5`. New deterministic model-inventory tests cover unavailable and failing probe adapters, invalid measurements, configuration and enumeration compatibility fallbacks, tensor serialization/metadata failures, profile validation, guarded fingerprint failures, FX tracing failure, schema absence, and persisted module-record readback.
+
+Final validation passed:
+
+- Complete repository suite: **653 passed, 18 skipped**.
+- Exact JSON coverage: **6,596/9,419 = 70.028665%**.
+- Strict aggregate threshold: **met**; required minimum is 6,594, margin **+2**.
+- Ruff for the changed test file: **passed**.
+- Optional skips: 17 unavailable `optimum.quanto` cases and 1 optional `pytest-xdist` case.
+
+The separate three-module Phase B attribution gate remains **221/265**, not complete; **44 attributable statements remain**. The next source-file targets are `src/autobliteratus/observability/telemetry_spool.py` (bounded-reader, lock/lease, rollback, pending recovery, severity, and cleanup-failure branches) and `src/autobliteratus/observability/telemetry_store.py` (resource validation, persistence, query, malformed-report, and failure-metadata branches). `pytest_plugin.py` is complete at 142/142. The Cloudflare inspection remains explicitly skipped and unresolved due to the CAPTCHA/sign-in loop.

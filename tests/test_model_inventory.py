@@ -729,3 +729,426 @@ def test_build_inventory_rejects_same_model_for_graph_capture(tmp_path):
     model = FakeModel()
     with pytest.raises(PermissionError, match="separate disposable"):
         build_model_inventory(model, tmp_path / "inventory.sqlite", isolated_model=model)
+
+
+
+def test_inventory_tensor_conversion_and_metadata_fallbacks_cover_legacy_adapters():
+    class ItemValue:
+        def item(self):
+            return 7
+
+    class BrokenItem:
+        def item(self):
+            raise RuntimeError("unavailable")
+
+    class ShapeOnly:
+        shape = (2, 3)
+        dtype = "float32"
+        layout = "strided"
+        stride = (3, 1)
+
+    class BrokenStride:
+        shape = (2,)
+        stride = object()
+
+        def numel(self):
+            raise ValueError("unavailable")
+
+    class CallableBrokenStride:
+        shape = (2,)
+
+        def stride(self):
+            raise RuntimeError("unavailable")
+
+        def numel(self):
+            return 2
+
+    assert inventory_module._safe_json(ItemValue()) == 7
+    assert inventory_module._safe_json(BrokenItem()) is None
+    assert inventory_module._tensor_bytes("text")
+    assert inventory_module._tensor_bytes(object()) is None
+    assert inventory_module._tensor_metadata(ShapeOnly())["element_count"] == 6
+    assert inventory_module._tensor_metadata(BrokenStride())["strides"] is None
+    assert inventory_module._tensor_metadata(BrokenStride())["element_count"] is None
+    assert inventory_module._tensor_metadata(CallableBrokenStride())["strides"] is None
+
+
+def test_inventory_enumeration_and_model_config_compatibility_falls_back_closed():
+    class TypeErrorThenSimple:
+        def __init__(self):
+            self.calls = 0
+
+        def named_modules(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise TypeError("unexpected option")
+            return [("", self)]
+
+    class RuntimeFailure:
+        def named_modules(self, **kwargs):
+            raise RuntimeError("unavailable")
+
+    class TypeErrorThenRuntime:
+        def named_modules(self, **kwargs):
+            if kwargs:
+                raise TypeError("unexpected option")
+            raise RuntimeError("still unavailable")
+
+    assert inventory_module._enumerate_named(TypeErrorThenSimple(), "named_modules")
+    assert inventory_module._enumerate_named(RuntimeFailure(), "named_modules") == []
+    assert inventory_module._enumerate_named(TypeErrorThenRuntime(), "named_modules") == []
+
+    class ToDictConfig:
+        def to_dict(self):
+            return {"model_type": "demo", "password": "hidden"}
+
+    class DictConfig:
+        def __init__(self):
+            self.model_type = "demo"
+
+    class OpaqueConfig:
+        __slots__ = ()
+
+    assert inventory_module._model_config(SimpleNamespace(config=ToDictConfig())) == {"model_type": "demo"}
+    assert inventory_module._model_config(SimpleNamespace(config=DictConfig()))["model_type"] == "demo"
+    assert inventory_module._model_config(SimpleNamespace(config=OpaqueConfig()))["config_type"].endswith("OpaqueConfig")
+    assert inventory_module._model_config(SimpleNamespace()) == {}
+
+
+def test_inventory_tensor_bytes_handles_numpy_and_legacy_tobytes_errors():
+    class Array:
+        def tobytes(self, order="C"):
+            assert order == "C"
+            return b"array"
+
+    class NumpyValue:
+        def numpy(self):
+            return Array()
+
+    class LegacyValue:
+        def tobytes(self, order="C"):
+            raise TypeError("legacy signature")
+
+        def __getattribute__(self, name):
+            if name == "tobytes":
+                return object.__getattribute__(self, name)
+            return object.__getattribute__(self, name)
+
+    assert inventory_module._tensor_bytes(NumpyValue()) == b"array"
+    assert inventory_module._tensor_bytes(LegacyValue()) is None
+
+
+
+def test_probe_battery_records_unavailable_adapter_and_truncation(tmp_path):
+    model = FakeModel()
+    inventory = capture_inventory(model)
+    database = tmp_path / "unavailable-probe.sqlite"
+    persist_inventory(database, inventory)
+    report = run_layer_probe_battery(
+        model,
+        inventory,
+        database,
+        SimpleNamespace(),
+        context={"inventory_max_modules": 1},
+    )
+    assert report["status"] == "partial"
+    assert report["truncated"] is True
+    assert report["unknown_probe_count"] == report["attempted_probe_count"]
+    assert all("sandbox_layer_probe_unavailable" in item["limitations"] for item in report["probes"])
+
+
+def test_probe_battery_marks_invalid_measurements_unknown(tmp_path):
+    model = FakeModel()
+    inventory = capture_inventory(model)
+    database = tmp_path / "invalid-measurement.sqlite"
+    persist_inventory(database, inventory)
+
+    class InvalidAdapter:
+        def sandbox_layer_probe(self, module, profile, context):
+            del context
+            return {
+                "isolated_copy": True,
+                "removal_performed": True,
+                "removed_module_id": module["module_id"],
+                "measurements": {},
+            }
+
+    report = run_layer_probe_battery(model, inventory, database, InvalidAdapter(), context={"inventory_max_modules": 1})
+    assert report["status"] == "partial"
+    assert all(item["status"] == "unknown" for item in report["probes"])
+    assert all(any("missing_required_metrics" in limitation for limitation in item["limitations"]) for item in report["probes"])
+
+
+def test_probe_battery_records_adapter_exception_and_restores_state(tmp_path):
+    model = FakeModel()
+    inventory = capture_inventory(model)
+    database = tmp_path / "exception-probe.sqlite"
+    persist_inventory(database, inventory)
+    before = _state_fingerprint(model)
+
+    class RaisingAdapter:
+        def sandbox_layer_probe(self, module, profile, context):
+            del module, profile, context
+            raise RuntimeError("adapter exploded")
+
+    report = run_layer_probe_battery(model, inventory, database, RaisingAdapter(), context={"inventory_max_modules": 1})
+    assert report["status"] == "failed"
+    assert report["failed_probe_count"] == report["attempted_probe_count"]
+    assert all("probe_exception:RuntimeError" in item["limitations"] for item in report["probes"])
+    assert _state_fingerprint(model) == before
+
+
+def test_probe_battery_rejects_non_isolated_and_missing_measurements(tmp_path):
+    model = FakeModel()
+    inventory = capture_inventory(model)
+    database = tmp_path / "contract-probe.sqlite"
+    persist_inventory(database, inventory)
+
+    class ContractAdapter:
+        def sandbox_layer_probe(self, module, profile, context):
+            del profile, context
+            return {"isolated_copy": False, "removal_performed": True, "removed_module_id": module["module_id"], "measurements": {}}
+
+    report = run_layer_probe_battery(model, inventory, database, ContractAdapter(), context={"inventory_max_modules": 1})
+    assert report["status"] == "partial"
+    assert all("probe_did_not_attest_isolated_copy" in item["limitations"] for item in report["probes"])
+
+
+
+def test_inventory_config_and_enumeration_fallback_contracts():
+    assert inventory_module._model_config(SimpleNamespace(config=None)) == {}
+
+    class DictConfig:
+        def to_dict(self):
+            return {"model_type": "dict-config", "layers": 2}
+
+    class AttributeConfig:
+        def __init__(self):
+            self.hidden_size = 8
+
+    class OpaqueConfig:
+        __slots__ = ()
+
+    assert inventory_module._model_config(SimpleNamespace(config=DictConfig()))["model_type"] == "dict-config"
+    assert inventory_module._model_config(SimpleNamespace(config=AttributeConfig()))["hidden_size"] == 8
+    assert inventory_module._model_config(SimpleNamespace(config={"model_type": "mapping"})) == {"model_type": "mapping"}
+    assert inventory_module._model_config(SimpleNamespace(config=OpaqueConfig()))["config_type"].endswith("OpaqueConfig")
+
+    class TypeErrorEnumerator:
+        def named_parameters(self, **kwargs):
+            del kwargs
+            raise TypeError("unsupported keyword")
+
+    class RuntimeEnumerator:
+        def named_parameters(self, **kwargs):
+            del kwargs
+            raise RuntimeError("enumeration failed")
+
+    assert inventory_module._enumerate_named(object(), "named_parameters") == []
+    assert inventory_module._enumerate_named(TypeErrorEnumerator(), "named_parameters") == []
+    assert inventory_module._enumerate_named(RuntimeEnumerator(), "named_parameters") == []
+
+
+def test_inventory_tensor_metadata_handles_bad_shape_stride_and_count():
+    class BadTensor:
+        dtype = "custom"
+        layout = "opaque"
+        shape = object()
+
+        def stride(self):
+            raise RuntimeError("stride unavailable")
+
+        def numel(self):
+            raise ValueError("count unavailable")
+
+    metadata = inventory_module._tensor_metadata(BadTensor())
+    assert metadata == {
+        "shape": None,
+        "dtype": "custom",
+        "layout": "opaque",
+        "strides": None,
+        "element_count": None,
+    }
+
+    class IterableStride:
+        shape = (2, 3)
+        stride = 4
+
+    metadata = inventory_module._tensor_metadata(IterableStride())
+    assert metadata["strides"] is None
+    assert metadata["element_count"] == 6
+
+
+def test_inventory_tensor_bytes_rejects_unserializable_primitive_and_numpy_fallback():
+    assert inventory_module._tensor_bytes({"not": "supported"}) is None
+
+    class BrokenNumpy:
+        def numpy(self):
+            raise RuntimeError("numpy conversion failed")
+
+        def view(self, dtype):
+            del dtype
+            raise TypeError("view unavailable")
+
+    assert inventory_module._tensor_bytes(BrokenNumpy()) is None
+
+
+
+def test_inventory_low_level_json_shape_and_tensor_fallbacks():
+    assert inventory_module._safe_json(float("nan")) is None
+    assert inventory_module._safe_json({"secret": "redact", "path": Path("/tmp/x")}) == {"path": "/tmp/x"}
+
+    class BadItem:
+        def item(self):
+            raise RuntimeError("item unavailable")
+
+    assert inventory_module._safe_json(BadItem()) is None
+    assert inventory_module._shape(SimpleNamespace(shape=("bad",))) is None
+    assert inventory_module._tensor_bytes((object(),)) is None
+
+    class TensorChain:
+        shape = (1,)
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def contiguous(self):
+            return self
+
+        def tobytes(self, order=None):
+            del order
+            return b"chain"
+
+    assert inventory_module._tensor_bytes(TensorChain()) == b"chain"
+
+
+def test_inventory_enumeration_exhausts_all_compatibility_signatures():
+    class Exhausted:
+        def named_parameters(self, *args, **kwargs):
+            del args, kwargs
+            raise TypeError("signature unsupported")
+
+    assert inventory_module._enumerate_named(Exhausted(), "named_parameters") == []
+
+
+@pytest.mark.parametrize(
+    ("profile", "measurement", "reason"),
+    [
+        ("output_sensitivity", {"baseline": {"output_signature": "a"}, "ablated": {"output_signature": "b"}, "delta": {"output_distance": float("nan")}}, "output_distance_must_be_finite_number"),
+        ("capability_axes", {"baseline": {"capabilities": {"reasoning": 1}}, "ablated": {"capabilities": {"reasoning": 1}}}, "required_capability_axes_missing"),
+        ("input_regime_robustness", {"regimes": {"one": {"baseline": 1, "ablated": 1}}}, "at_least_two_baseline_and_ablated_regimes_required"),
+        ("resource_impact", {"baseline": {"latency_ms": 1, "peak_memory_bytes": 2}, "ablated": {"latency_ms": "bad", "peak_memory_bytes": 2}}, "resource_metrics_must_be_finite_numbers"),
+        ("stability_recovery", {"stability": {"baseline": 1, "after_removal": 1, "after_recovery": 1, "recovery_method": "restore", "recovery_steps": 1, "balance_score": 1, "balance_criterion": "all", "balance_axes": {"reasoning": 1}}}, "balance_axes_reasoning_general_cohesion_required"),
+    ],
+)
+def test_inventory_profile_measurement_validation_rejects_invalid_contracts(profile, measurement, reason):
+    valid, detail = inventory_module._valid_profile_measurement(profile, measurement)
+    assert valid is False
+    assert detail == reason
+
+
+
+def test_inventory_guard_and_path_helpers_fail_closed():
+    with pytest.raises(TypeError, match="state_dict API"):
+        inventory_module._state_fingerprint(object())
+
+    class RaisingState:
+        def state_dict(self):
+            raise RuntimeError("state unavailable")
+
+    class NonMappingState:
+        def state_dict(self):
+            return []
+
+    with pytest.raises(ValueError, match="fingerprint model state"):
+        inventory_module._state_fingerprint(RaisingState())
+    with pytest.raises(TypeError, match="must return a mapping"):
+        inventory_module._state_fingerprint(NonMappingState())
+
+    assert inventory_module._path_get({"a": {"b": 1}}, "a.missing") is None
+    assert inventory_module._path_get({"a": 1}, "a.b") is None
+    assert inventory_module._strip_untrusted_fields([{"label": "untrusted", "value": 1}]) == [{"value": 1}]
+
+
+def test_inventory_fx_capture_records_symbolic_trace_failure():
+    report = inventory_module.capture_fx_graph(object(), environment={"runtime": "test"})
+    assert report["status"] == "unsupported"
+    assert report["trace_kind"] == "torch_fx"
+    assert report["limitations"][0].startswith("symbolic_trace_failed:")
+
+
+
+def test_inventory_profile_measurement_rejects_nonfinite_axes_and_nonjson_values():
+    axes = {"reasoning": 1.0, "general": float("nan"), "cohesion": 1.0}
+    measurement = {"baseline": {"capabilities": axes}, "ablated": {"capabilities": axes}}
+    valid, reason = inventory_module._valid_profile_measurement("capability_axes", measurement)
+    assert valid is False
+    assert reason == "capability_axes_must_be_finite_numbers"
+
+    valid, reason = inventory_module._valid_profile_measurement(
+        "input_regime_robustness", {"regimes": {"a": {"baseline": 1, "ablated": 1}, "b": {"baseline": 1, "ablated": 1}}, "extra": object()}
+    )
+    assert valid is False
+    assert reason == "measurement_not_finite_json"
+
+
+
+def test_inventory_stability_validation_requires_criteria_and_step_type():
+    axes = {"reasoning": 1.0, "general": 1.0, "cohesion": 1.0}
+    base = {
+        "baseline": 1.0,
+        "after_removal": 1.0,
+        "after_recovery": 1.0,
+        "recovery_method": "restore",
+        "recovery_steps": 1,
+        "balance_score": 1.0,
+        "balance_axes": axes,
+    }
+    missing_criterion = {"stability": dict(base, balance_criterion="")}
+    valid, reason = inventory_module._valid_profile_measurement("stability_recovery", missing_criterion)
+    assert valid is False
+    assert reason == "balance_criterion_required"
+
+    invalid_steps = {"stability": dict(base, balance_criterion="all", recovery_steps=True)}
+    valid, reason = inventory_module._valid_profile_measurement("stability_recovery", invalid_steps)
+    assert valid is False
+    assert reason == "recovery_steps_must_be_nonnegative_integer"
+
+
+
+def test_inventory_capture_handles_nonmapping_state_and_nonmapping_metadata(monkeypatch):
+    class BufferModel(FakeModel):
+        def named_buffers(self, **kwargs):
+            del kwargs
+            return [("running", self.weight)]
+
+        def state_dict(self):
+            return []
+
+    model = BufferModel()
+    model.config = None
+    monkeypatch.setattr(inventory_module, "_safe_json", lambda value: [])
+    report = capture_inventory(model, metadata={"metadata": "ignored"})
+    assert report["tensor_rows"] == []
+    assert report["metadata"] == {}
+
+
+def test_inventory_schema_missing_path_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.setattr(inventory_module, "_SCHEMA_PATH", tmp_path / "missing.sql")
+    with pytest.raises(FileNotFoundError, match="schema not found"):
+        initialize_database(tmp_path / "inventory.sqlite")
+
+
+
+def test_inventory_module_records_round_trip_from_persisted_snapshot(tmp_path):
+    database = tmp_path / "module-records.sqlite"
+    inventory = capture_inventory(FakeModel())
+    initialize_database(database)
+    snapshot_id = persist_inventory(database, inventory)
+    rows = inventory_module._module_records(database, snapshot_id)
+    assert rows
+    assert rows[0]["aliases"]
+    assert "module_type" in rows[0]

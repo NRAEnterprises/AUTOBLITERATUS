@@ -320,3 +320,21 @@ The broader telemetry run passed **75 tests with 1 optional xdist skip**. `telem
 The complete run first encountered an environment-only missing `jsonschema` dependency. After provisioning the declared `jsonschema>=4.18,<5` package without repository changes, the rerun passed **633 tests with 18 documented skips**. Fresh JSON coverage was **6,537/9,419 (69.4023%)**. Strict >70% requires **6,594 covered statements** at this denominator, leaving **57 statements**. The denominator change is why the higher covered count does not clear the threshold. `_96_model_export.py` remains 223/223.
 
 The Cloudflare Workers build for PR #10 commit `fe360c2` remains externally blocked: the dashboard entered a CAPTCHA loop and redirected to sign-in. Per user direction, Cloudflare inspection was skipped; the failed/not-deployed status is retained as unresolved external evidence, not treated as a pass.
+
+
+## Final strict aggregate follow-up — 2026-12-17
+
+The follow-up test workflow added deterministic model-inventory tests for probe adapter availability, invalid measurements, adapter exceptions and restoration, configuration/enumeration fallbacks, tensor conversion/metadata failure paths, profile-validation boundaries, guarded fingerprint failure, FX tracing failure, schema absence, and persisted module-record readback. No production source changes were made.
+
+Validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final-authoritative.json
+653 passed, 18 skipped
+Ruff: passed
+```
+
+Fresh exact coverage is **6,596/9,419 = 70.028665%**, strictly above 70%; 6,594 covered statements are required, leaving a **+2 statement margin**. The skips are 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case. Module results: model inventory **746/791**, spool **507/563**, store **546/644**, and pytest plugin **142/142**.
+
+The strict aggregate gate is met. The separate Phase B attribution gate remains open at **221/265**, with **44 attributable statements remaining**, all to be closed through further deterministic tests in `telemetry_spool.py` and/or `telemetry_store.py`; `pytest_plugin.py` is already complete. The Cloudflare process remains skipped and unresolved per user direction after the CAPTCHA loop/sign-in redirect; it is not represented as a pass.
