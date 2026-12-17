@@ -648,3 +648,84 @@ def test_inventory_summary_rejects_unknown_snapshot_and_evaluation_persists(tmp_
     evaluation_id = inventory_module.persist_evaluation(database, evaluation)
     assert evaluation_id
     assert inventory_module.persist_evaluation(database, evaluation) == evaluation_id
+
+
+# Aggregate-coverage follow-up: preserve fail-closed inventory and probe contracts.
+def test_profile_validation_rejects_nonfinite_and_missing_stability_fields():
+    base = {
+        "stability": {
+            "baseline": 1.0,
+            "after_removal": 0.5,
+            "after_recovery": 0.9,
+            "recovery_method": "restore",
+            "recovery_steps": 1,
+            "balance_score": 0.8,
+            "balance_criterion": "minimum",
+            "balance_axes": {"reasoning": 0.8, "general": 0.8, "cohesion": 0.8},
+        }
+    }
+    invalid = copy.deepcopy(base)
+    invalid["stability"]["balance_score"] = float("inf")
+    assert inventory_module._valid_profile_measurement("stability_recovery", invalid) == (False, "stability_and_balance_metrics_must_be_finite_numbers")
+    invalid = copy.deepcopy(base)
+    invalid["stability"]["recovery_method"] = ""
+    assert inventory_module._valid_profile_measurement("stability_recovery", invalid) == (False, "recovery_method_required")
+    invalid = copy.deepcopy(base)
+    invalid["stability"]["balance_criterion"] = ""
+    assert inventory_module._valid_profile_measurement("stability_recovery", invalid) == (False, "balance_criterion_required")
+    invalid = copy.deepcopy(base)
+    invalid["stability"]["recovery_steps"] = True
+    assert inventory_module._valid_profile_measurement("stability_recovery", invalid) == (False, "recovery_steps_must_be_nonnegative_integer")
+
+
+def test_centrality_warnings_report_unmeasured_missing_axes_and_large_deltas():
+    assert inventory_module._centrality_warnings([], 0.05)[0]["code"] == "centrality_unmeasured"
+    probes = [{"probe_name": "capability_axes", "status": "measured", "measurement": {"baseline": {"capabilities": {"reasoning": 1}}, "ablated": {"capabilities": {"reasoning": 0}}}}]
+    warnings = inventory_module._centrality_warnings(probes, 0.05)
+    assert {item["code"] for item in warnings} >= {"centrality_axis_unmeasured", "high_dependency_risk"}
+
+
+def test_probe_evidence_binding_is_candidate_only_and_preserves_warning_metadata():
+    assertions = [{"target_id": "module-1", "role": "attention_component", "evidence": {"source": "graph"}}]
+    report = {
+        "probe_run_id": "probe-run",
+        "profiles": list(DEFAULT_PROBE_PROFILES),
+        "probes": [
+            {"probe_id": "p1", "module_id": "module-1", "probe_name": "output_sensitivity", "status": "measured", "measurement_signature": "sig", "warnings": [{"code": "high_dependency_risk"}]},
+        ],
+    }
+    bound = inventory_module._bind_probe_evidence(assertions, report)
+    assert bound[0]["status"] == "candidate"
+    assert bound[0]["evidence"]["probe_evidence"]["probe_run_id"] == "probe-run"
+    assert bound[0]["evidence"]["probe_evidence"]["warning_codes"] == ["high_dependency_risk"]
+
+
+def test_unseen_architecture_evaluation_rejects_invalid_universe_and_reports_metrics():
+    with pytest.raises(ValueError, match="non-empty and disjoint"):
+        evaluate_unseen_architectures([], [], dataset_id="d", universe_targets=[], held_out_group_ids=[], training_group_ids=[])
+    with pytest.raises(ValueError, match="complete held-out target universe"):
+        evaluate_unseen_architectures([], [], dataset_id="d", universe_targets=[], held_out_group_ids=["held"])
+    with pytest.raises(ValueError, match="outside the declared"):
+        evaluate_unseen_architectures(
+            [{"group_id": "held", "target_id": "outside", "role": "r"}], [], dataset_id="d",
+            universe_targets=[{"group_id": "held", "target_id": "inside"}], held_out_group_ids=["held"],
+        )
+    result = evaluate_unseen_architectures(
+        [{"group_id": "held", "target_id": "one", "role": "r"}],
+        [{"group_id": "held", "target_id": "two", "role": "r"}],
+        dataset_id="d", universe_targets=[{"group_id": "held", "target_id": "one"}, {"group_id": "held", "target_id": "two"}], held_out_group_ids=["held"],
+    )
+    assert result["metrics"]["per_role"]["r"]["fp"] == 1
+    assert result["metrics"]["target_coverage"] == 0.5
+
+
+def test_build_inventory_reports_unsupported_graph_capture_without_isolated_model(tmp_path):
+    report = build_model_inventory(FakeModel(), tmp_path / "inventory.sqlite", invoke=lambda model: model(1), capture_fx=True)
+    assert report["graphs"] == [{"trace_kind": "not_run", "status": "unsupported", "nodes": [], "edges": [], "limitations": ["pass a separate isolated_model to enable graph capture"]}]
+    assert report["runtime_permission_granted"] is False
+
+
+def test_build_inventory_rejects_same_model_for_graph_capture(tmp_path):
+    model = FakeModel()
+    with pytest.raises(PermissionError, match="separate disposable"):
+        build_model_inventory(model, tmp_path / "inventory.sqlite", isolated_model=model)

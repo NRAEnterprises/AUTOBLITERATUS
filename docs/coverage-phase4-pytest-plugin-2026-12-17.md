@@ -122,3 +122,37 @@ The Phase B gate is **not met**. The remaining contribution requirement is **47 
 This workflow began by fetching the official repository and reconstructing the clean Phase 3 feature branch at `ac8602f4370852a38778d11058fcd014683a6b04` after a sandbox reset removed the local Git checkout. The restored README and Phase 3 documentation matched the remote branch byte-for-byte before work began.
 
 The Phase 4 work is delivered through a new protected-branch pull request. Direct pushes to `main` remain unavailable. Coverage is statement-execution evidence only; it does not establish production readiness, backend or accelerator qualification, universal model support, real-model quality or safety, or promotion of the report-only delta stage.
+
+
+## Phase B follow-up — spool recovery and model-inventory aggregate coverage
+
+After synchronizing the feature branch at `fe360c24a2b4fef16a8acf5cdae40c13fa58e0b7`, deterministic follow-up tests were added to `tests/test_telemetry_spool.py` and `tests/test_model_inventory.py`.
+
+The spool cases cover malformed JSONL, truncated tails, oversized records, record-count limits, aggregate byte limits, validation exceptions, and preservation of valid records where the bounded-reader contract permits recovery. The model-inventory cases cover non-finite and missing stability measurements, centrality warnings, probe-evidence binding, held-out evaluation refusal/metrics, unsupported graph-capture status, and same-model graph-capture rejection.
+
+Focused validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_spool.py tests/test_model_inventory.py \
+  --cov=autobliteratus.observability.telemetry_spool \
+  --cov=autobliteratus.core.model_inventory \
+  --cov-report=json:/tmp/autobliteratus-phase4/followup-focused.json
+63 passed in 7.96s
+Ruff: passed
+```
+
+The broader telemetry follow-up passed **75 tests with 1 optional xdist skip**. Spool coverage moved from 504/563 to **507/563**, adding **+3 attributable statements**. Phase B is therefore **221/265**, with **44 attributable statements remaining**. The plugin remains 142/142 and the store measurement is reported separately; no Phase B completion claim is made.
+
+The complete rerun initially encountered the missing declared `jsonschema` package during collection. After provisioning `jsonschema>=4.18,<5` in the sandbox without repository changes, the authoritative rerun passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-followup.json
+633 passed, 18 skipped in 60.01s
+```
+
+The skips remain 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case. The fresh repository JSON measured **6,537/9,419 statements (69.4023%)**. Because the denominator increased with the synchronized current measurement, strict >70% now requires **6,594 covered statements**; the aggregate shortfall is **57 statements**. `core/model_inventory.py` is now **687/791 (86.8521%)** in the focused combined run and still has 104 missed statements in the complete report. `_96_model_export.py` remains 223/223.
+
+### Cloudflare limitation
+
+PR #10's Cloudflare Workers build for commit `fe360c2` was recorded as failed and not deployed. The Cloudflare dashboard was attempted for read-only log inspection, but the authenticated session entered a CAPTCHA loop and then redirected to sign-in. The user directed this workflow to skip the Cloudflare process. The underlying build-log cause therefore remains externally uninspected; this is recorded as blocked, not passed or resolved.

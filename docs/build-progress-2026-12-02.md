@@ -309,3 +309,14 @@ Phase B attribution is now **218/265**: telemetry spool +77, telemetry store +62
 Focused Ruff passed for the changed test and plugin files, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. No production implementation or generated artifacts were included.
 
 The final documentation-amended Phase 4 commit was pushed to `origin/phase4-pytest-plugin-coverage`, and PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) was opened against the current protected `main` tip; local and remote branch equality was verified after the push.
+
+
+## Phase B follow-up — malformed spool recovery and aggregate coverage
+
+On 2026-12-17, after synchronizing the Phase 4 branch, deterministic tests were added for bounded malformed JSONL recovery and spool record/byte limits, plus model-inventory validation, probe-evidence, evaluation, and graph-capture status boundaries. The focused spool/inventory run passed **63 tests**; Ruff passed.
+
+The broader telemetry run passed **75 tests with 1 optional xdist skip**. `telemetry_spool.py` moved from 504/563 to **507/563**, a **+3 attributable statement** gain. Phase B attribution moved from **218/265 to 221/265**, leaving **44 attributable statements**. The Phase B gate remains open.
+
+The complete run first encountered an environment-only missing `jsonschema` dependency. After provisioning the declared `jsonschema>=4.18,<5` package without repository changes, the rerun passed **633 tests with 18 documented skips**. Fresh JSON coverage was **6,537/9,419 (69.4023%)**. Strict >70% requires **6,594 covered statements** at this denominator, leaving **57 statements**. The denominator change is why the higher covered count does not clear the threshold. `_96_model_export.py` remains 223/223.
+
+The Cloudflare Workers build for PR #10 commit `fe360c2` remains externally blocked: the dashboard entered a CAPTCHA loop and redirected to sign-in. Per user direction, Cloudflare inspection was skipped; the failed/not-deployed status is retained as unresolved external evidence, not treated as a pass.

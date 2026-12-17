@@ -188,3 +188,18 @@ The skips are 17 optional `optimum.quanto` quantization cases and 1 optional `py
 The fresh imported-module baseline was 63/142 statements (44.37%); Phase 4 contributed **+79 covered statements**, reaching 142/142 (100%). Phase B attribution is **218/265** (+77 spool, +62 store, +79 plugin), so the three-module gate remains open with 47 statements outstanding. Strict aggregate >70% also remains unmet: 6,458 covered statements are below the 6,503 required at the current denominator. These are coverage measurements only and do not qualify production readiness, backends/accelerators, universal model support, real-model quality/safety, or delta-stage promotion.
 
 The target is being delivered through a new protected-branch pull request from `phase4-pytest-plugin-coverage`; direct push to `main` remains unavailable. The final documentation-amended Phase 4 commit was pushed to `origin/phase4-pytest-plugin-coverage`, and PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) was opened against the current protected `main` tip; local and remote branch equality was verified after the push.
+
+
+### Phase B follow-up — 2026-12-17
+
+A bounded follow-up target added contract-backed tests for malformed JSONL recovery, truncated and oversized spool records, record and aggregate byte limits, validation exceptions, model-inventory measurement validation, centrality warnings, probe-evidence binding, held-out evaluation boundaries, and unsupported graph-capture statuses. The release line remains **3.0.5**; no version increment is authorized or appropriate.
+
+Validation evidence:
+
+- Focused spool/inventory suite: **63 passed**; Ruff passed.
+- Broader telemetry suite: **75 passed, 1 optional skip**.
+- Complete repository suite after sandbox-only `jsonschema` provisioning: **633 passed, 18 skipped**.
+- Fresh repository JSON: **6,537/9,419 (69.4023%)**; strict >70% requires 6,594, so the aggregate gate remains short by 57.
+- Phase B attribution: **221/265**, leaving 44 attributable statements; the Phase B gate remains unmet.
+- `_96_model_export.py`: **223/223**.
+- Cloudflare Workers build log inspection for PR #10 was externally blocked by a CAPTCHA loop/sign-in redirect and was skipped at user direction; the failed/not-deployed status remains unresolved.

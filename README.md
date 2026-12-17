@@ -362,3 +362,12 @@ memory; the package writes the resulting model to the separate output path.
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 See [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md) for audited paths, known legacy naming discrepancies, and the relocation policy.
+
+
+### 2026-12-17 coverage follow-up
+
+The Phase B follow-up added deterministic malformed-JSONL recovery and spool size/record-limit tests plus additional model-inventory contract tests. The focused spool/inventory run passed 63 tests and Ruff passed; the broader telemetry run passed 75 tests with one optional xdist skip. `telemetry_spool.py` gained 3 attributable covered statements, moving Phase B attribution to **221/265** with 44 remaining; the Phase B gate remains open.
+
+After provisioning the declared `jsonschema>=4.18,<5` dependency in the sandbox, the complete suite passed **633 tests with 18 documented skips**. Fresh exact repository coverage is **6,537/9,419 (69.4023%)**. Strict >70% now requires 6,594 covered statements, leaving 57 statements because the synchronized denominator increased. `_96_model_export.py` remains 223/223. See [`docs/coverage-phase4-pytest-plugin-2026-12-17.md`](docs/coverage-phase4-pytest-plugin-2026-12-17.md) for exact commands and limitations.
+
+The Cloudflare Workers build for PR #10 commit `fe360c2` remains recorded as failed/not deployed. Dashboard inspection was skipped after a CAPTCHA loop and sign-in redirect; no deployment conclusion is inferred from the unavailable logs.
