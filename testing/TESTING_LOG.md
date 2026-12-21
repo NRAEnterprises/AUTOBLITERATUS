@@ -121,3 +121,18 @@ The targeted regressions exercise atomic audit replacement failure with preserva
 | Static inventory/CLI smoke | `scripts/audit_repository_state.py`; `python -m autobliteratus --list-toggles`; example `--plan-only` | 100 toggles; 22 callable, 78 unavailable; no duplicates or metadata gaps; CLI printed 100 rows; plan-only succeeded. |
 
 **Last review follow-up:** checkpoint/export temporary-directory creation, inode capture, and transaction setup are now inside their cleanup guards. Failure-injection tests verify that an exception during identity capture or transaction initialization removes the owned staging directory. The final full suite includes these regressions. The earlier 647- and 650-test entries remain as chronological intermediate runs; this 652-test record is the final pre-commit validation. Test-generated `abliterate_workspace/` was removed.
+
+
+## 2026-12-20 — Quanto extension build and int4 integration validation
+
+**Source:** Project commit `c3e3ce5` on `priority1-release-hardening-export-audit`; validation-only follow-up, with no application-code changes. **Environment:** Ubuntu 24.04.5 LTS, Linux 6.18.38+ aarch64; CPython 3.12.3; PyTorch 2.15.0+cu132; Transformers 5.27.1; Accelerate 1.16.0; Optimum Quanto 0.2.7; pytest 9.2.0; Ninja 1.13.2. CPU-only execution; CUDA unavailable. Installed matching Ubuntu `python3.12-dev` / `libpython3.12-dev` 3.12.3-1ubuntu0.18 in the sandbox; active interpreter's `/usr/include/python3.12/Python.h` then existed.
+
+| Check | Command / procedure | Result |
+| --- | --- | --- |
+| Manual Quanto native extension build | `torch.utils.cpp_extension.load` on Quanto's `unpack.cpp` and `pybind_module.cpp`, with `extra_include_paths` from `sysconfig.get_path('include')` and `sysconfig.get_path('platinclude')` | Passed; built `quanto_cpp.so` in a temporary JIT build directory. `torch.ops.quanto.unpack(torch.tensor([0x21], dtype=torch.uint8), 4)` returned `[1, 2]`. |
+| Five previously excluded Quanto int4 integrations | Ran each `test_load_calibrate_edit_export_reload_and_infer` node separately with the validation venv's `bin` on `PATH` | 5 passed, 0 failed. Cases: Llama 16/1 calibrated int4; Llama 16/1 int4 weight-only; Llama 32/2 calibrated int4; Mistral 16/1 calibrated int4; Qwen2 16/1 calibrated int4. |
+| Full pytest suite, no Quanto deselections | `PATH=/tmp/autobliteratus-validation-20261216/bin:$PATH PYTHONPATH=src /tmp/autobliteratus-validation-20261216/bin/python -m pytest -q` | 657 passed, 0 failed, 1 skipped (38.63 s); no cases deselected. |
+
+**Diagnosis confirmed:** matching CPython development headers resolved the previous `Python.h` compiler failure. The extension was built manually with explicit active-interpreter include paths and exercised through Quanto's registered CPU unpack operator; the full test run then passed all five formerly excluded cases, including calibrated quantization, export, reload, and inference smoke checks. Test-generated `abliterate_workspace/` artifacts were removed afterward.
+
+**Scope:** This validates the tiny randomly initialized integration fixtures and Quanto CPU extension on Linux aarch64 only. It does not qualify CUDA/GPU, x86-64 or other architectures, nor real-model accuracy, hallucination, throughput, or reasoning quality.
