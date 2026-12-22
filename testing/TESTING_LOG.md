@@ -190,3 +190,21 @@ The workflow now installs `.[dev,quantization,benchmark,observability]` in both 
 **x86-64 collection failure analysis (rows dated 2026-12-20, commit `8ce1b89`, run 50724131235):** the job failed in its `Run full pytest suite` step after 4 seconds, before any test body ran. Pytest aborted collection with five import errors: four modules importing optional `duckdb` (observability extra) and one importing `datasets` (benchmark extra). Because collection failed, the reported counts were 0 passed, 5 failed, 6 skipped — the "5 failed" were the five collection errors, not assertion failures. The workflow's install step omitted the `benchmark` and `observability` extras, so a dependency-complete environment on the developer machine produced a dependency-incomplete CI environment. Commit `896e67c` changed both jobs to install `.[dev,quantization,benchmark,observability]`; rerun 50724378421 then passed 657/0/3 in 40.54 s, confirming the diagnosis and leaving the skip set unchanged (two CUDA cases plus the optional `pytest-xdist` check). The durable lesson is that a green local run does not transfer to CI unless the extras are pinned identically, and that collection errors should be read as environment faults rather than test regressions.
 
 **Scope:** Linux aarch64 CPU execution only. No CUDA/GPU kernel, multi-GPU, x86-64 re-run, other accelerator, real-model accuracy, hallucination, throughput, or reasoning qualification is claimed by this entry. The prior x86-64 results stand on their recorded runs; this entry adds no new x86-64 evidence.
+
+
+## 2026-12-22 — separate consolidation branch integration validation
+
+**Source:** `consolidation/production-mainline-2026-12-22`, merge commit `773d176`, based on `main` `5aeabad`. The branch integrates PR #11 release hardening, PR #9 specialty quantization/export, PR #10 Phase 4 coverage, and PR #7 Phase 3 telemetry-store coverage. The UTER v1 branch from PR #8 was already an ancestor of `main`. PR source histories are preserved as merge commits; the protected `main` branch was not changed.
+
+**Environment:** Ubuntu 24.04.5 LTS; Linux 6.18.38+ aarch64 / ARM Neoverse-N1; CPython 3.12.3; PyTorch 2.15.0+cu132; Transformers 5.27.1; Accelerate 1.16.0; Optimum Quanto 0.2.7; pytest 9.2.0; Ruff 0.17.7. CPU-only; CUDA is unavailable.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full suite | `PATH=/tmp/autobliteratus-validation-20261216/bin:$PATH PYTHONPATH=src /tmp/autobliteratus-validation-20261216/bin/python -m pytest -q -rs` | 760 passed, 0 failed, 4 skipped (43.59 s); no deselections. Skips: three CUDA-only cases and the optional `pytest-xdist` telemetry check. |
+| Repository Ruff | `/tmp/autobliteratus-validation-20261216/bin/ruff check src tests benchmarks` | Passed. |
+| Version check | `/tmp/autobliteratus-validation-20261216/bin/python scripts/bump_version.py --check` | Passed; version remains 3.0.5. |
+| Whitespace/diff check | `git diff origin/main --check` | Passed. |
+
+**Integration conflict resolution:** PR #10 and PR #7 had overlapping README, milestone-plan, and build-progress documentation. The consolidation README now names this integration branch as the current target and links to both Phase 3/4 reports and the specialty-pipeline record. Both branches' dated evidence and limitations were retained in the documentation. No conflict markers remain. All four open PR heads and the already-merged UTER branch are verified ancestors of this consolidation branch.
+
+**Scope:** this is an ARM64 CPU integration run only. The three CUDA-specific tests skipped because there is no visible NVIDIA device; this does not validate CUDA or other accelerator behavior. The branch has been pushed separately for review; `main` remains protected and unchanged pending its normal review/merge process.
