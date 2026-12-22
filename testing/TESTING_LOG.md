@@ -208,3 +208,20 @@ The workflow now installs `.[dev,quantization,benchmark,observability]` in both 
 **Integration conflict resolution:** PR #10 and PR #7 had overlapping README, milestone-plan, and build-progress documentation. The consolidation README now names this integration branch as the current target and links to both Phase 3/4 reports and the specialty-pipeline record. Both branches' dated evidence and limitations were retained in the documentation. No conflict markers remain. All four open PR heads and the already-merged UTER branch are verified ancestors of this consolidation branch.
 
 **Scope:** this is an ARM64 CPU integration run only. The three CUDA-specific tests skipped because there is no visible NVIDIA device; this does not validate CUDA or other accelerator behavior. The branch has been pushed separately for review; `main` remains protected and unchanged pending its normal review/merge process.
+
+
+## 2026-12-22 — Phase B telemetry-spool error-path increment
+
+**Source:** working tree on `consolidation/production-mainline-2026-12-22`, based on pushed consolidation commit `6b3f27e`. This begins the documented next bounded target: the Phase B attribution backlog has 44 statements remaining across `telemetry_spool.py` and `telemetry_store.py`; `pytest_plugin.py` is complete. Three tests were added to `tests/test_telemetry_spool.py` without changing production code:
+
+- `test_bounded_reader_counts_file_access_oserror_and_continues` injects a read permission error for one JSONL file, verifies it counts one malformed record, and verifies a later valid file is still ingested.
+- `test_fsync_directory_ignores_unsupported_fsync_and_propagates_hard_error` verifies `EINVAL` from directory fsync is treated as unsupported, while `EIO` propagates rather than being hidden.
+- `test_pending_recovery_returns_empty_when_spool_root_is_absent` verifies recovery is a no-op when no spool directory exists and does not create the database.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Focused telemetry-spool tests | `PATH=/tmp/autobliteratus-validation-20261216/bin:$PATH PYTHONPATH=src /tmp/autobliteratus-validation-20261216/bin/python -m pytest -q -rs tests/test_telemetry_spool.py` | 30 passed, 0 failed (3.31 s). |
+| Ruff | `/tmp/autobliteratus-validation-20261216/bin/ruff check tests/test_telemetry_spool.py` | Passed. |
+| Full consolidated suite | `PATH=/tmp/autobliteratus-validation-20261216/bin:$PATH PYTHONPATH=src /tmp/autobliteratus-validation-20261216/bin/python -m pytest -q -rs` | 763 passed, 0 failed, 4 skipped (44.20 s). Skips: three CUDA-only cases and optional `pytest-xdist` telemetry case. |
+
+The current validation environment lacks both `pytest-cov` and `coverage.py`, so this increment records test execution only and does not claim a measured coverage delta or completion of the 44-statement Phase B gate. Linux aarch64 CPU only; no Windows locking, CUDA, other accelerator, or production qualification is claimed. The remaining Phase B clusters still require separately scoped deterministic tests, including platform-conditional Windows lock paths.

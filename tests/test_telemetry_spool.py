@@ -959,3 +959,54 @@ def test_validation_exception_is_counted_and_recovery_continues(tmp_path, monkey
 
     assert malformed >= 1
     assert events
+
+
+def test_bounded_reader_counts_file_access_oserror_and_continues(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    run_id = "a6b7c8d9-0123-4ef5-8abc-4567890123de"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    unreadable = spool / "a-unreadable.jsonl"
+    unreadable.write_bytes(b"ignored\n")
+    valid = _valid_event(run_id)
+    readable = spool / "z-readable.jsonl"
+    readable.write_text(spool_module.json.dumps(valid) + "\n", encoding="utf-8")
+    original_open = Path.open
+
+    def fail_one_file(path, *args, **kwargs):
+        if path == unreadable:
+            raise PermissionError("simulated spool read denial")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_one_file)
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert [event["event_id"] for event in events] == [valid["event_id"]]
+    assert malformed == 1
+
+
+def test_fsync_directory_ignores_unsupported_fsync_and_propagates_hard_error(tmp_path, monkeypatch):
+    if os.name != "posix":
+        pytest.skip("directory fsync semantics are POSIX-specific")
+
+    def unsupported_fsync(_fd):
+        raise OSError(spool_module.errno.EINVAL, "directory fsync unsupported")
+
+    monkeypatch.setattr(spool_module.os, "fsync", unsupported_fsync)
+    spool_module._fsync_directory(tmp_path)
+
+    def failing_fsync(_fd):
+        raise OSError(spool_module.errno.EIO, "storage I/O failure")
+
+    monkeypatch.setattr(spool_module.os, "fsync", failing_fsync)
+    with pytest.raises(OSError) as error:
+        spool_module._fsync_directory(tmp_path)
+    assert error.value.errno == spool_module.errno.EIO
+
+
+def test_pending_recovery_returns_empty_when_spool_root_is_absent(tmp_path):
+    database = tmp_path / "telemetry.duckdb"
+
+    assert spool_module.collect_pending_spools(database) == []
+    assert not database.exists()
