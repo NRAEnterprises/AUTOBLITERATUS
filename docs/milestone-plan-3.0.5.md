@@ -174,6 +174,11 @@ The implementation does not claim release qualification, model-quality or safety
 ### Phase 4 — pytest-plugin coverage execution (2026-12-17)
 
 This bounded target synchronized with the official repository, reconstructed the Phase 3 checkout after a sandbox reset, and preserved version `3.0.5`. The target was `observability/pytest_plugin.py`; no production implementation changes were made. Direct deterministic tests were added for controller/worker lifecycle, disabled mode, option and source-revision handling, retry/duration normalization, report filtering, collection errors, recovery cleanup, session finalization, lease release, and unconfigure behavior.
+### Phase 3 — telemetry-store coverage execution (2026-12-07)
+
+This bounded coverage target synchronized local `main` to `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1` before implementation. The local checkout was clean and four remote commits were fast-forwarded. Version `3.0.5` was preserved.
+
+The target was `observability/telemetry_store.py`. Tests added to `tests/test_telemetry_store.py` cover strict resource-budget and benchmark normalization, malformed evidence, invalid UTF-8 and CSV structures, database initialization protections, reentrant locking, and transaction rollback injection. No production implementation changes were made.
 
 Validation evidence:
 
@@ -231,3 +236,26 @@ The separate three-module Phase B attribution gate remains **221/265**, not comp
 ### PR #10 remote status after final push
 
 GitHub CLI verified PR #10 is open at `c47f218c3335dd5af6730a8ef851da04a91be5e0` against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It remains `BLOCKED` and `REVIEW_REQUIRED`. The current check snapshot has one failing Kilo Code Review and six pending checks (five CodeQL jobs and Topic Push Ref Verification); no merge or successful remote validation is claimed.
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_store.py --cov=autobliteratus.observability.telemetry_store --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-telemetry-store-final.json
+71 passed in 1.31s
+482/644 statements, 74.8447% exact focused coverage
+
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_store.py tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py tests/test_telemetry_spool.py tests/test_telemetry_plugin.py --cov=autobliteratus.observability.telemetry_store --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-telemetry-store-broader-final.json
+120 passed, 1 skipped in 9.25s
+608/644 statements, 94.4099% exact broader telemetry-store coverage
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-repository-final.json
+671 passed, 1 skipped in 60.46s
+6468/9289 statements, 69.6307% exact repository coverage
+```
+
+`_96_model_export.py` remained 223/223 (100%). `ruff check tests/test_telemetry_store.py` passed. The Phase 3 target moved telemetry-store from the authoritative Phase 2 repository result of 546/644 (84.7826%) to 608/644 (94.4099%), an attributable gain of 62 covered statements. The three-module Phase B gate is not met: prior spool contribution (+77) plus this store contribution (+62) totals 139/265, with the pytest-plugin slice remaining.
+
+The complete-suite result is a synchronized-state result and is not attributed solely to this target because four remote commits were integrated before Phase 3. The exact complete-run coverage is below the mathematical >70% threshold of 6503 covered statements at the current denominator; the 70% terminal display is rounding only. The optional xdist case remains recorded as skipped. Full evidence is in [`docs/coverage-phase3-telemetry-store-2026-12-07.md`](coverage-phase3-telemetry-store-2026-12-07.md).
+
+The bounded Phase 3 initial commit was `3443aaa`; final remote equality and the amended full ID are recorded in the closing verification.
+
+#### Phase 3 delivery constraint
+
+The Phase 3 commit was pushed to `origin/phase3-telemetry-store-coverage` after GitHub rejected the direct `main` push with `GH006: Changes must be made through a pull request`. PR [#7](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/7) targets protected `main`. The PR is the authoritative delivery path; `origin/main` remains at the pre-Phase-3 synchronized commit until the repository’s protected-branch merge process completes.
