@@ -309,3 +309,29 @@ def test_regression_preflight_requires_evaluation_input_and_baseline_dependency(
             disable=["tuning.baseline_auto_pre_post"],
             stage_options={"evaluation_texts": ["sample"]},
         )
+
+
+def test_audit_atomic_write_failure_preserves_destination_and_cleans_temporary_file(
+    tmp_path, monkeypatch
+):
+    import os
+    from types import SimpleNamespace
+
+    import autobliteratus.tuning._89_audit_trail_auto_tuning as audit_module
+
+    destination = tmp_path / "audit.jsonl"
+    destination.write_text("previous complete record\n", encoding="utf-8")
+
+    def fail_replace(_source, _target):
+        raise OSError("synthetic atomic replace failure")
+
+    monkeypatch.setattr(
+        audit_module,
+        "os",
+        SimpleNamespace(fsync=os.fsync, replace=fail_replace, unlink=os.unlink),
+    )
+    with pytest.raises(OSError, match="synthetic atomic replace failure"):
+        audit_module._atomic_write(destination, "new complete record\n")
+
+    assert destination.read_text(encoding="utf-8") == "previous complete record\n"
+    assert list(tmp_path.iterdir()) == [destination]

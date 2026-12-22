@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from autobliteratus.core.artifact_integrity import verify_export_manifest
+
 FAMILY_TABLE = {
     "gpt2": "dense_transformer",
     "gpt_neo": "dense_transformer",
@@ -136,6 +138,8 @@ def load_model(
 
     local_path = Path(path).expanduser()
     is_local = local_path.exists()
+    if is_local and local_path.is_dir():
+        verify_export_manifest(local_path)
     if not is_local and not revision:
         raise ValueError("Remote Hugging Face model loads require an immutable --model-revision (commit SHA).")
     cfg = AutoConfig.from_pretrained(path, trust_remote_code=trust_remote_code, revision=revision)
