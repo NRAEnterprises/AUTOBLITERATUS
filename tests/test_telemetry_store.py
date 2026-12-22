@@ -577,3 +577,27 @@ def test_resource_import_rolls_back_when_persistence_fails(tmp_path, monkeypatch
         assert connection.execute("SELECT COUNT(*) FROM resource_budget_reports").fetchone()[0] == 0
     finally:
         connection.close()
+
+
+@pytest.mark.parametrize(
+    ("data_row", "message"),
+    [
+        ("1,workload,duckdb,q1,observed,true,1.0", "inconsistent columns"),
+        ("1,workload,duckdb,q1,observed,true,1.0,1,extra", "inconsistent columns"),
+        ('1,workload,duckdb,q1,observed,true,"1.0,1', "Benchmark CSV is malformed"),
+    ],
+)
+def test_benchmark_csv_rejects_inconsistent_rows_and_malformed_quoting(
+    tmp_path, data_row, message
+):
+    source = tmp_path / "malformed-benchmark.csv"
+    source.write_text(
+        "schema_version,workload_id,engine,query_id,latency_statistic,correct,latency_ms,rows_returned\n"
+        f"{data_row}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=message):
+        import_benchmark_report(source, tmp_path / "telemetry.duckdb")
+
+    assert not (tmp_path / "telemetry.duckdb").exists()
