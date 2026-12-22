@@ -886,3 +886,76 @@ def test_pending_recovery_skips_invalid_candidates_and_cleanup_is_idempotent(tmp
     monkeypatch.undo()
     assert spool_module.cleanup_spool_run(broken, database) is True
     assert spool_module.cleanup_spool_run(broken, database) is False
+
+
+# Phase B follow-up: exercise bounded malformed-record recovery and hard limits.
+def test_malformed_jsonl_recovery_keeps_valid_records_after_truncated_and_oversized_lines(tmp_path, monkeypatch):
+    run_id = "c2d3e4f5-6789-4abc-8def-0123456789ab"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    _run_spool(spool, run_id)
+    _phase(spool, run_id, "call")
+    with (spool / "gw1.jsonl").open("wb") as handle:
+        handle.write(b"{not-json}\n")
+        handle.write(b"{\"event_type\":\"test_phase\"}")
+        handle.write(b"X" * 2048 + b"\n")
+        handle.write(b"{\"tail\":")
+    monkeypatch.setattr(spool_module, "_MAX_EVENT_BYTES", 1024)
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert {event["event_type"] for event in events} == {"run_start", "test_phase"}
+    assert malformed >= 3
+
+
+def test_record_limit_marks_unread_records_without_discarding_prior_events(tmp_path, monkeypatch):
+    run_id = "d3e4f5a6-7890-4bcd-8efa-1234567890ab"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    _run_spool(spool, run_id)
+    _phase(spool, run_id, "setup")
+    _phase(spool, run_id, "call")
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_RECORDS", 2)
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert len(events) == 2
+    assert malformed >= 1
+
+
+def test_spool_byte_limit_stops_after_consumed_bytes_and_retains_other_files(tmp_path, monkeypatch):
+    run_id = "e4f5a6b7-8901-4cde-9fab-2345678901bc"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    _run_spool(spool, run_id)
+    _phase(spool, run_id, "setup")
+    (spool / "later.jsonl").write_bytes(b"{}\n{}\n")
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_BYTES", 1)
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert events == []
+    assert malformed >= 1
+
+
+def test_validation_exception_is_counted_and_recovery_continues(tmp_path, monkeypatch):
+    run_id = "f5a6b7c8-9012-4def-8abc-3456789012cd"
+    spool = tmp_path / "telemetry.duckdb.spool" / run_id
+    spool.mkdir(parents=True)
+    _run_spool(spool, run_id)
+    _phase(spool, run_id, "call")
+    original_validate = spool_module._validate_event
+    calls = 0
+
+    def fail_once(raw, expected_run_id):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ValueError("synthetic validation failure")
+        return original_validate(raw, expected_run_id)
+
+    monkeypatch.setattr(spool_module, "_validate_event", fail_once)
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert malformed >= 1
+    assert events
