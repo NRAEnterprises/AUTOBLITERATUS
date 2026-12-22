@@ -470,64 +470,77 @@ def run_pipeline(
             "topology_proposal_validated": "topology_proposal_report" in context,
         }
 
-    registry = build_registry(adapter, context)
-
-    def run_one(toggle_id: str, ctx: dict[str, Any]) -> Any:
-        if not selector.is_enabled(toggle_id):
-            return None
-        fn = registry.get(toggle_id)
-        if fn is None:
-            raise RuntimeError(
-                f"Stage '{toggle_id}' is enabled but has no callable module-level run(adapter, context) implementation."
-            )
-        return fn(adapter, ctx)
-
-    report = TuningOrchestrator(
-        registry=TOGGLES,
-        dependencies=dependencies,
-        run_one=run_one,
-    ).run(context=context)
-
-    if context.get("_audit_requested"):
-        from autobliteratus.tuning._89_audit_trail_auto_tuning import (
-            finalize_pipeline_audit,
-        )
-
-        try:
-            finalize_pipeline_audit(adapter, context, report)
-        except Exception as exc:  # noqa: BLE001 - audit failure must become a failed stage in the final report.
-            report.executed = [stage for stage in report.executed if stage != audit_id]
-            report.failed.append(
-                {"id": audit_id, "error_type": type(exc).__name__, "error": str(exc)}
-            )
-
     mutation_transaction_report = None
-    if mutation_transaction is not None:
-        if report.failed:
-            try:
-                mutation_transaction_report = mutation_transaction.rollback("pipeline_failure")
-                context["model_modified"] = False
-            except Exception as exc:  # noqa: BLE001 - rollback failure is part of the final report.
-                report.failed.append(
-                    {
-                        "id": "tuning.mutation_transaction",
-                        "error_type": type(exc).__name__,
-                        "error": str(exc),
-                    }
+    try:
+        registry = build_registry(adapter, context)
+
+        def run_one(toggle_id: str, ctx: dict[str, Any]) -> Any:
+            if not selector.is_enabled(toggle_id):
+                return None
+            fn = registry.get(toggle_id)
+            if fn is None:
+                raise RuntimeError(
+                    f"Stage '{toggle_id}' is enabled but has no callable module-level run(adapter, context) implementation."
                 )
-        else:
+            return fn(adapter, ctx)
+
+        report = TuningOrchestrator(
+            registry=TOGGLES,
+            dependencies=dependencies,
+            run_one=run_one,
+        ).run(context=context)
+
+        if context.get("_audit_requested"):
+            from autobliteratus.tuning._89_audit_trail_auto_tuning import (
+                finalize_pipeline_audit,
+            )
+
             try:
-                mutation_transaction_report = mutation_transaction.commit()
-            except Exception as exc:  # noqa: BLE001 - commit failure must fail closed and roll back.
+                finalize_pipeline_audit(adapter, context, report)
+            except Exception as exc:  # noqa: BLE001 - audit failure must become a failed stage in the final report.
+                report.executed = [stage for stage in report.executed if stage != audit_id]
                 report.failed.append(
-                    {
-                        "id": "tuning.mutation_transaction",
-                        "error_type": type(exc).__name__,
-                        "error": str(exc),
-                    }
+                    {"id": audit_id, "error_type": type(exc).__name__, "error": str(exc)}
                 )
-                mutation_transaction_report = mutation_transaction.rollback("commit_failure")
+
+        if mutation_transaction is not None:
+            if report.failed:
+                try:
+                    mutation_transaction_report = mutation_transaction.rollback("pipeline_failure")
+                    context["model_modified"] = False
+                except Exception as exc:  # noqa: BLE001 - rollback failure is part of the final report.
+                    report.failed.append(
+                        {
+                            "id": "tuning.mutation_transaction",
+                            "error_type": type(exc).__name__,
+                            "error": str(exc),
+                        }
+                    )
+            else:
+                try:
+                    mutation_transaction_report = mutation_transaction.commit()
+                except Exception as exc:  # noqa: BLE001 - commit failure must fail closed and roll back.
+                    report.failed.append(
+                        {
+                            "id": "tuning.mutation_transaction",
+                            "error_type": type(exc).__name__,
+                            "error": str(exc),
+                        }
+                    )
+                    mutation_transaction_report = mutation_transaction.rollback("commit_failure")
+                    context["model_modified"] = False
+    except BaseException as interruption:
+        if mutation_transaction is not None and mutation_transaction.active:
+            try:
+                mutation_transaction.rollback("pipeline_interrupted")
                 context["model_modified"] = False
+            except BaseException as rollback_error:  # noqa: BLE001 - preserve original cancellation.
+                note = f"Mutation rollback also failed: {type(rollback_error).__name__}: {rollback_error}"
+                if hasattr(interruption, "add_note"):
+                    interruption.add_note(note)
+                else:  # Python 3.10 compatibility; preserve the original interruption type.
+                    interruption.rollback_error = note
+        raise
 
     return {
         "success": not report.failed,
