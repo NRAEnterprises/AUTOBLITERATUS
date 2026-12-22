@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -240,3 +241,207 @@ def test_unrecoverable_orphan_does_not_block_a_new_session(tmp_path):
         assert connection.execute("SELECT passed, total FROM test_summaries").fetchone() == (1, 1)
     finally:
         connection.close()
+
+
+# Direct hook tests cover parent-process branches that subprocess coverage cannot
+# attribute to this module.
+
+
+def test_plugin_option_and_source_revision_contracts(monkeypatch):
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    class Group:
+        def __init__(self):
+            self.options = []
+
+        def addoption(self, *args, **kwargs):
+            self.options.append((args, kwargs))
+
+    group = Group()
+    plugin.pytest_addoption(SimpleNamespace(getgroup=lambda name: group))
+    assert group.options[0][0] == ("--autobliteratus-db",)
+    assert group.options[0][1]["default"] is None
+    assert plugin._test_id("private::test") == plugin._test_id("private::test")
+
+    monkeypatch.setattr(plugin.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="a" * 40 + "\n"))
+    assert plugin._source_revision() == "a" * 40
+    monkeypatch.setattr(plugin.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout="not-a-revision\n"))
+    assert plugin._source_revision() is None
+    monkeypatch.setattr(
+        plugin.subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("git unavailable")),
+    )
+    assert plugin._source_revision() is None
+
+
+def test_configure_disabled_and_worker_boundaries(monkeypatch, tmp_path):
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    plugin._ACTIVE_CONFIG = None
+    disabled = SimpleNamespace(getoption=lambda option: None)
+    plugin.pytest_configure(disabled)
+    assert not hasattr(disabled, "_autobliteratus_telemetry")
+
+    missing = SimpleNamespace(
+        getoption=lambda option: str(tmp_path / "telemetry.duckdb"),
+        workerinput={"workerid": "gw0"},
+    )
+    with pytest.raises(pytest.UsageError, match="did not receive"):
+        plugin.pytest_configure(missing)
+
+    active = {"run_id": "run-1", "db_path": str(tmp_path / "db"), "spool_dir": str(tmp_path / "spool")}
+    monkeypatch.setattr(plugin, "acquire_run_lease", lambda *args, **kwargs: 19)
+    worker = SimpleNamespace(
+        getoption=lambda option: str(tmp_path / "telemetry.duckdb"),
+        workerinput={"workerid": "gw1", "autobliteratus_telemetry": active},
+    )
+    plugin.pytest_configure(worker)
+    assert worker._autobliteratus_telemetry == {
+        **active,
+        "worker_id": "gw1",
+        "role": "worker",
+        "distributed": True,
+        "lease_fd": 19,
+    }
+
+    monkeypatch.setattr(
+        plugin,
+        "acquire_run_lease",
+        lambda *args, **kwargs: (_ for _ in ()).throw(plugin.ActiveSpoolError("held")),
+    )
+    blocked = SimpleNamespace(
+        getoption=lambda option: "db.duckdb",
+        workerinput={"workerid": "gw2", "autobliteratus_telemetry": active},
+    )
+    with pytest.raises(pytest.UsageError, match="cannot join"):
+        plugin.pytest_configure(blocked)
+    plugin._ACTIVE_CONFIG = None
+
+
+def test_configure_controller_records_start_and_recovers(monkeypatch, tmp_path):
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    recovered = SimpleNamespace(run_id="old-run")
+    calls = []
+    monkeypatch.setattr(plugin, "collect_pending_spools", lambda path: [recovered])
+    monkeypatch.setattr(plugin, "cleanup_spool_run", lambda *args: calls.append(("cleanup", args)))
+    monkeypatch.setattr(plugin, "ensure_private_spool_directory", lambda *args, **kwargs: calls.append(("mkdir", args)))
+    monkeypatch.setattr(plugin, "acquire_run_lease", lambda *args, **kwargs: 23)
+    monkeypatch.setattr(plugin, "append_spool_event", lambda *args: calls.append(("append", args)))
+    monkeypatch.setattr(plugin, "make_spool_event", lambda *args, **kwargs: {"args": args, **kwargs})
+    monkeypatch.setattr(plugin.uuid, "uuid4", lambda: "run-new")
+    monkeypatch.setattr(plugin, "_source_revision", lambda: "b" * 40)
+    config = SimpleNamespace(getoption=lambda option: str(tmp_path / "telemetry.duckdb"))
+
+    plugin.pytest_configure(config)
+    state = config._autobliteratus_telemetry
+    assert state["run_id"] == "run-new"
+    assert state["role"] == "controller"
+    assert state["lease_fd"] == 23
+    assert calls[0][0] == "cleanup"
+    assert calls[-1][0] == "append"
+    assert calls[-1][1][1]["args"][2] == "run_start"
+    plugin._ACTIVE_CONFIG = None
+
+
+def test_configure_node_propagates_only_shared_fields():
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    node = SimpleNamespace(
+        config=SimpleNamespace(
+            _autobliteratus_telemetry={
+                "db_path": "db",
+                "run_id": "run",
+                "spool_dir": "spool",
+                "worker_id": "controller",
+                "role": "controller",
+                "distributed": False,
+            }
+        ),
+        workerinput={},
+    )
+    plugin.pytest_configure_node(node)
+    assert node.config._autobliteratus_telemetry["distributed"] is True
+    assert node.workerinput == {"autobliteratus_telemetry": {"db_path": "db", "run_id": "run", "spool_dir": "spool"}}
+    plugin.pytest_configure_node(SimpleNamespace(config=SimpleNamespace(), workerinput={}))
+
+
+def test_report_helpers_and_recording_boundaries(monkeypatch):
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    assert plugin._attempt(SimpleNamespace(rerun=2)) == 3
+    assert plugin._attempt(SimpleNamespace(rerun=None, attempt=0)) == 1
+    assert plugin._attempt(SimpleNamespace(rerun="bad")) == 1
+    assert plugin._duration_ms(SimpleNamespace(duration="bad")) == 0.0
+    assert plugin._duration_ms(SimpleNamespace(duration=float("inf"))) == 0.0
+    assert plugin._duration_ms(SimpleNamespace(duration=-1)) == 0.0
+    assert plugin._duration_ms(SimpleNamespace(duration=2)) == 2000.0
+    assert plugin._failure_fingerprint(SimpleNamespace(failed=False)) is None
+    assert plugin._failure_fingerprint(SimpleNamespace(failed=True, longrepr="secret"))
+
+    telemetry = {
+        "run_id": "run",
+        "worker_id": "gw0",
+        "spool_dir": "spool",
+        "role": "worker",
+        "distributed": True,
+    }
+    config = SimpleNamespace(_autobliteratus_telemetry=telemetry)
+    events = []
+    monkeypatch.setattr(plugin, "append_spool_event", lambda *args: events.append(args))
+    monkeypatch.setattr(plugin, "make_spool_event", lambda *args, **kwargs: kwargs | {"event": args[2]})
+    plugin._record_report(SimpleNamespace(_autobliteratus_telemetry=None), SimpleNamespace())
+    plugin._record_report(SimpleNamespace(_autobliteratus_telemetry={"role": "controller", "distributed": True}), SimpleNamespace())
+    plugin._record_report(config, SimpleNamespace(when="collect", outcome="passed"))
+    plugin._record_report(config, SimpleNamespace(when="call", outcome="weird", wasxfail=False, nodeid="test", duration=0.01))
+    plugin._record_report(config, SimpleNamespace(when="call", outcome="passed", wasxfail=True, nodeid="xfail", duration=0.01))
+    plugin._record_report(config, SimpleNamespace(when="teardown", outcome="failed", wasxfail=None, nodeid="failed", duration=0.01, failed=True, longrepr="private"))
+    assert [event[1]["outcome"] for event in events] == ["failed", "xpassed", "failed"]
+    assert events[-1][1]["complete"] is True
+
+    plugin._ACTIVE_CONFIG = None
+    plugin.pytest_runtest_logreport(SimpleNamespace())
+    plugin._ACTIVE_CONFIG = config
+    plugin.pytest_runtest_logreport(SimpleNamespace(when="call", outcome="passed", nodeid="hook"))
+    plugin._ACTIVE_CONFIG = None
+
+
+def test_collection_session_finish_and_unconfigure(monkeypatch):
+    from pathlib import Path
+
+    from autobliteratus.observability import pytest_plugin as plugin
+
+    telemetry = {"run_id": "run", "worker_id": "controller", "spool_dir": "spool", "db_path": "db", "role": "controller", "distributed": False, "lease_fd": 7}
+    config = SimpleNamespace(_autobliteratus_telemetry=telemetry)
+    plugin._ACTIVE_CONFIG = config
+    events = []
+    monkeypatch.setattr(plugin, "append_spool_event", lambda *args: events.append(args))
+    monkeypatch.setattr(plugin, "make_spool_event", lambda *args, **kwargs: kwargs | {"event": args[2]})
+    monkeypatch.setattr(plugin, "release_run_lease", lambda fd: events.append(("release", fd)))
+    monkeypatch.setattr(plugin, "spool_root_for", lambda path: Path("root"))
+    monkeypatch.setattr(plugin, "collect_pending_spools", lambda path: [SimpleNamespace(run_id="r1")])
+    monkeypatch.setattr(plugin, "cleanup_spool_run", lambda *args: events.append(("cleanup", args)))
+
+    plugin.pytest_collectreport(SimpleNamespace(outcome="passed"))
+    plugin.pytest_collectreport(SimpleNamespace(outcome="failed", nodeid="bad", failed=True, longrepr="detail"))
+    assert events[0][1]["event"] == "collection"
+
+    plugin.pytest_sessionfinish(SimpleNamespace(config=config), 1)
+    assert events[-1][0] == "cleanup"
+    assert telemetry["lease_fd"] is None
+    assert plugin._ACTIVE_CONFIG is None
+
+    worker_events = []
+    monkeypatch.setattr(plugin, "append_spool_event", lambda *args: worker_events.append(args))
+    worker_telemetry = {"run_id": "run", "worker_id": "gw0", "spool_dir": "spool", "role": "worker", "lease_fd": 4}
+    worker_config = SimpleNamespace(_autobliteratus_telemetry=worker_telemetry)
+    plugin.pytest_sessionfinish(SimpleNamespace(config=worker_config), 2)
+    assert worker_events[0][1]["event"] == "worker_finish"
+
+    plugin._ACTIVE_CONFIG = worker_config
+    plugin.pytest_unconfigure(worker_config)
+    assert worker_telemetry["lease_fd"] is None
+    assert plugin._ACTIVE_CONFIG is None
+    plugin.pytest_sessionfinish(SimpleNamespace(config=SimpleNamespace()), 0)
+    plugin.pytest_collectreport(SimpleNamespace(outcome="passed"))

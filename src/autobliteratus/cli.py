@@ -47,6 +47,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--quantization", default="none", choices=sorted(QUANTIZATION_MODES), help="Quanto PTQ mode.")
     p.add_argument(
+        "--pipeline-profile",
+        choices=["general", "quantization-export"],
+        default="general",
+        help="Select the standard pipeline or the isolated quantization/export specialty pipeline.",
+    )
+    p.add_argument(
         "--device",
         default="auto",
         help="Model execution device: auto, cpu, cuda:N, mps, xpu:N, hpu, or npu (backend must exist in PyTorch).",

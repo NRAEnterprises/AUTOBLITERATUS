@@ -118,9 +118,12 @@ def test_transaction_bound_export_is_removed_on_rollback(
     result = model_export.run(adapter, context)
     output = Path(result["path"])
     assert result["transaction_bound"] is True
-    assert transaction._published_artifacts == [
-        {"kind": "transformers_model_export", "path": str(output)}
-    ]
+    artifact = transaction._published_artifacts[0]
+    output_stat = output.lstat()
+    assert artifact["kind"] == "transformers_model_export"
+    assert artifact["path"] == str(output)
+    assert artifact["device"] == output_stat.st_dev
+    assert artifact["inode"] == output_stat.st_ino
 
     rollback = transaction.rollback("downstream_quality_failure")
     assert rollback["published_artifacts"] == transaction._published_artifacts
@@ -225,6 +228,78 @@ def test_export_refuses_existing_output_without_replacing_sentinel(
 
     save.assert_not_called()
     assert sentinel.read_text(encoding="utf-8") == "do not replace"
+
+
+def test_export_preserves_competing_output_created_during_publication(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="competing-output")
+    _patch_successful_export(monkeypatch, adapter)
+    transaction = MutationTransaction.begin(adapter, tmp_path, stage="publish-race")
+    context["mutation_transaction"] = transaction
+    output = Path(context["output_dir"])
+
+    def create_competing_output(_source: Path, target: Path) -> None:
+        target.mkdir()
+        (target / "keep.txt").write_text("owned by another process", encoding="utf-8")
+        raise FileExistsError("competing output appeared before publication")
+
+    monkeypatch.setattr(model_export, "_publish_without_replacing", create_competing_output)
+
+    with pytest.raises(FileExistsError, match="competing output appeared"):
+        model_export.run(adapter, context)
+
+    assert (output / "keep.txt").read_text(encoding="utf-8") == "owned by another process"
+    assert transaction._published_artifacts == []
+
+
+def test_export_cleans_owned_output_if_interrupted_after_publication(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="interrupted-output")
+    _patch_successful_export(monkeypatch, adapter)
+    transaction = MutationTransaction.begin(adapter, tmp_path, stage="publish-interrupt")
+    context["mutation_transaction"] = transaction
+    output = Path(context["output_dir"])
+    original_publish = model_export._publish_without_replacing
+
+    def publish_then_interrupt(source: Path, target: Path) -> None:
+        original_publish(source, target)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(model_export, "_publish_without_replacing", publish_then_interrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        model_export.run(adapter, context)
+
+    assert not output.exists()
+    assert transaction._published_artifacts == []
+
+
+def test_export_staging_cleanup_covers_identity_capture_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path, output_name="setup-failure-output")
+    _patch_successful_export(monkeypatch, adapter)
+    original_lstat = Path.lstat
+    failed_once = False
+
+    def fail_staging_identity_once(path: Path):
+        nonlocal failed_once
+        if path.name.startswith(".setup-failure-output.staging-") and not failed_once:
+            failed_once = True
+            raise OSError("synthetic staging identity failure")
+        return original_lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", fail_staging_identity_once)
+
+    with pytest.raises(OSError, match="staging identity failure"):
+        model_export.run(adapter, context)
+
+    assert list(tmp_path.glob(".setup-failure-output.staging-*")) == []
 
 
 def test_export_refuses_existing_symlink_output_without_replacing_target(
@@ -386,7 +461,7 @@ def test_publish_without_replacing_moves_new_target_atomically(tmp_path: Path) -
 
 
 @pytest.mark.parametrize("error_number", [errno.ENOSYS, errno.EINVAL, errno.ENOTSUP])
-def test_publish_falls_back_to_rename_when_renameat2_is_unavailable(
+def test_publish_fails_closed_when_renameat2_is_unavailable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error_number: int
 ) -> None:
     import ctypes
@@ -406,12 +481,13 @@ def test_publish_falls_back_to_rename_when_renameat2_is_unavailable(
     staging = tmp_path / "staging"
     target = tmp_path / "target"
     staging.mkdir()
-    (staging / "artifact.txt").write_text("fallback", encoding="utf-8")
+    (staging / "artifact.txt").write_text("staged", encoding="utf-8")
 
-    model_export._publish_without_replacing(staging, target)
+    with pytest.raises(OSError):
+        model_export._publish_without_replacing(staging, target)
 
-    assert not staging.exists()
-    assert (target / "artifact.txt").read_text(encoding="utf-8") == "fallback"
+    assert staging.is_dir()
+    assert not target.exists()
 
 
 def test_publish_raises_race_error_from_renameat2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -465,7 +541,7 @@ def test_publish_propagates_unexpected_renameat2_error(
     assert staging.exists()
 
 
-def test_publish_falls_back_when_libc_has_no_renameat2(
+def test_publish_fails_closed_when_libc_has_no_renameat2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import ctypes
@@ -480,15 +556,15 @@ def test_publish_falls_back_when_libc_has_no_renameat2(
     staging = tmp_path / "staging"
     target = tmp_path / "target"
     staging.mkdir()
-    (staging / "artifact.txt").write_text("fallback", encoding="utf-8")
 
-    model_export._publish_without_replacing(staging, target)
+    with pytest.raises(OSError, match="Atomic no-replace directory rename is unavailable"):
+        model_export._publish_without_replacing(staging, target)
 
-    assert not staging.exists()
-    assert (target / "artifact.txt").read_text(encoding="utf-8") == "fallback"
+    assert staging.is_dir()
+    assert not target.exists()
 
 
-def test_publish_catches_attribute_error_from_ctypes_loader(
+def test_publish_fails_closed_if_ctypes_loader_is_unavailable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import ctypes
@@ -500,49 +576,42 @@ def test_publish_catches_attribute_error_from_ctypes_loader(
     staging = tmp_path / "staging"
     target = tmp_path / "target"
     staging.mkdir()
-    (staging / "artifact.txt").write_text("fallback", encoding="utf-8")
 
-    model_export._publish_without_replacing(staging, target)
+    with pytest.raises(OSError, match="Atomic no-replace directory rename is unavailable"):
+        model_export._publish_without_replacing(staging, target)
 
-    assert not staging.exists()
-    assert (target / "artifact.txt").read_text(encoding="utf-8") == "fallback"
+    assert staging.is_dir()
+    assert not target.exists()
 
 
-def test_publish_rechecks_target_after_renameat2_fallback(
+def test_publish_does_not_replace_competing_target_when_atomic_rename_is_unavailable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import ctypes
+
+    target = tmp_path / "target"
 
     class _Rename:
         argtypes = None
         restype = None
 
         def __call__(self, *_args):
+            target.mkdir()
             return -1
 
     class _Libc:
         renameat2 = _Rename()
 
-    class _RacingPath(type(tmp_path)):
-        checks = 0
-
-        def exists(self):
-            type(self).checks += 1
-            return type(self).checks >= 2
-
-        def is_symlink(self):
-            return False
-
     monkeypatch.setattr(ctypes, "CDLL", lambda *_args, **_kwargs: _Libc())
     monkeypatch.setattr(ctypes, "get_errno", lambda: errno.ENOSYS)
     staging = tmp_path / "staging"
     staging.mkdir()
-    target = _RacingPath(tmp_path / "target")
 
-    with pytest.raises(FileExistsError, match="Output directory already exists"):
+    with pytest.raises(OSError):
         model_export._publish_without_replacing(staging, target)
 
     assert staging.exists()
+    assert target.is_dir()
 
 
 def test_validate_disjoint_paths_allows_nonexistent_repository_id_and_rejects_file_target(
@@ -1016,3 +1085,26 @@ def test_export_checksum_walk_skips_nested_directories(
 
     assert "nested" not in manifest["sha256"]
     assert "nested/metadata.json" in manifest["sha256"]
+
+
+def test_export_removes_staging_when_serialization_is_interrupted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    adapter = _Adapter()
+    context = _context(tmp_path)
+    staging_paths: list[Path] = []
+
+    def interrupt_save(model: torch.nn.Module, output_dir: Path, _max_shard_size: str) -> None:
+        del model
+        staging_paths.append(output_dir)
+        (output_dir / "partial.safetensors").write_bytes(b"partial")
+        raise KeyboardInterrupt("export cancelled")
+
+    monkeypatch.setattr(model_export, "_save_model_for_export", interrupt_save)
+    with pytest.raises(KeyboardInterrupt, match="export cancelled"):
+        model_export.run(adapter, context)
+
+    assert staging_paths
+    assert not staging_paths[0].exists()
+    assert not Path(context["output_dir"]).exists()
+    assert list(tmp_path.glob(".published.staging-*")) == []

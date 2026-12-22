@@ -162,3 +162,100 @@ Validation recorded for this target:
 - `make lint-all` — **failed** on the unchanged pre-existing Ruff import-order issue in `tests/test_versioning.py`; no unrelated fix was included.
 
 This evidence does not complete M3.1.0 or the discovery-first plan. The existing-evidence adapters, append-only persistence, proposal/review handoff, arbitrary-model evaluation, and Gate D authorized edit-to-safe-export/reload/model-card continuity remain open. UTER evidence or review does not grant mutation authorization. See [`docs/build-progress-2026-12-07.md`](build-progress-2026-12-07.md) and [`docs/implementation-status.md`](implementation-status.md) for the detailed current state and exact limits.
+
+
+## Specialty quantization/export pipeline — 2026-12-11
+
+A dedicated `quantization-export` profile was added on topic branch `build/specialty-quantization-export-20261211`. Its graph isolates architecture detection, calibrated quantization, and validated export from refusal ablation while retaining the shared runner, mutation authorization, transaction, and export-validation path. Optional fingerprint, provenance, reproducibility, memory, and model-card stages use post-quantization outputs and are included only when selected. The general profile and its dependency semantics remain unchanged.
+
+Validation passed: `PYTHONPATH=src make test` reported **641 passed, 1 optional `pytest-xdist` skip**; `make lint`, `make lint-all`, `make build`, `make version-check` (`3.0.5`), and `git diff --check` passed. The build produced the v3.0.5 wheel and source distribution and included the specialty package. Exact commands, the initial repaired test-double compatibility issue, the existing setuptools license deprecation warning, and qualification limits are in [`docs/build-progress-2026-12-11.md`](build-progress-2026-12-11.md).
+
+The implementation does not claim release qualification, model-quality or safety improvement, large-model behavior, or accelerator support. The application version remains **3.0.5**; no release bump was authorized for this topic-branch implementation.
+### Phase 4 — pytest-plugin coverage execution (2026-12-17)
+
+This bounded target synchronized with the official repository, reconstructed the Phase 3 checkout after a sandbox reset, and preserved version `3.0.5`. The target was `observability/pytest_plugin.py`; no production implementation changes were made. Direct deterministic tests were added for controller/worker lifecycle, disabled mode, option and source-revision handling, retry/duration normalization, report filtering, collection errors, recovery cleanup, session finalization, lease release, and unconfigure behavior.
+### Phase 3 — telemetry-store coverage execution (2026-12-07)
+
+This bounded coverage target synchronized local `main` to `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1` before implementation. The local checkout was clean and four remote commits were fast-forwarded. Version `3.0.5` was preserved.
+
+The target was `observability/telemetry_store.py`. Tests added to `tests/test_telemetry_store.py` cover strict resource-budget and benchmark normalization, malformed evidence, invalid UTF-8 and CSV structures, database initialization protections, reentrant locking, and transaction rollback injection. No production implementation changes were made.
+
+Validation evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_plugin.py --cov=autobliteratus.observability.pytest_plugin --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase4/pytest-plugin-final.json
+9 passed, 1 skipped in 3.78s
+142/142 statements, 100.0000% exact focused plugin coverage
+
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_store.py tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py tests/test_telemetry_spool.py tests/test_telemetry_plugin.py --cov=autobliteratus.observability.telemetry_spool --cov=autobliteratus.observability.telemetry_store --cov=autobliteratus.observability.pytest_plugin --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase4/broader-final.json
+126 passed, 1 skipped in 9.20s
+1252/1349 statements, 92.8095% exact broader telemetry coverage
+
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase4/repository-final.json
+660 passed, 18 skipped in 56.60s
+6458/9289 statements, 69.5231% exact repository coverage
+```
+
+The skips are 17 optional `optimum.quanto` quantization cases and 1 optional `pytest-xdist` telemetry case. `_96_model_export.py` remained 223/223 (100%). Focused Ruff, `git diff --check`, and `python3 scripts/bump_version.py --check` passed. The sandbox reset initially removed the project dependencies; the failed collection attempts and subsequent provisioning of the declared dev, observability, runtime, and benchmark dependencies are recorded in the Phase 4 report rather than treated as test failures.
+
+The fresh imported-module baseline was 63/142 statements (44.37%); Phase 4 contributed **+79 covered statements**, reaching 142/142 (100%). Phase B attribution is **218/265** (+77 spool, +62 store, +79 plugin), so the three-module gate remains open with 47 statements outstanding. Strict aggregate >70% also remains unmet: 6,458 covered statements are below the 6,503 required at the current denominator. These are coverage measurements only and do not qualify production readiness, backends/accelerators, universal model support, real-model quality/safety, or delta-stage promotion.
+
+The target is being delivered through a new protected-branch pull request from `phase4-pytest-plugin-coverage`; direct push to `main` remains unavailable. The final documentation-amended Phase 4 commit was pushed to `origin/phase4-pytest-plugin-coverage`, and PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) was opened against the current protected `main` tip; local and remote branch equality was verified after the push.
+
+
+### Phase B follow-up — 2026-12-17
+
+A bounded follow-up target added contract-backed tests for malformed JSONL recovery, truncated and oversized spool records, record and aggregate byte limits, validation exceptions, model-inventory measurement validation, centrality warnings, probe-evidence binding, held-out evaluation boundaries, and unsupported graph-capture statuses. The release line remains **3.0.5**; no version increment is authorized or appropriate.
+
+Validation evidence:
+
+- Focused spool/inventory suite: **63 passed**; Ruff passed.
+- Broader telemetry suite: **75 passed, 1 optional skip**.
+- Complete repository suite after sandbox-only `jsonschema` provisioning: **633 passed, 18 skipped**.
+- Fresh repository JSON: **6,537/9,419 (69.4023%)**; strict >70% requires 6,594, so the aggregate gate remains short by 57.
+- Phase B attribution: **221/265**, leaving 44 attributable statements; the Phase B gate remains unmet.
+- `_96_model_export.py`: **223/223**.
+- Cloudflare Workers build log inspection for PR #10 was externally blocked by a CAPTCHA loop/sign-in redirect and was skipped at user direction; the failed/not-deployed status remains unresolved.
+
+
+### Phase B / strict aggregate coverage follow-up — final evidence (2026-12-17)
+
+The bounded follow-up remained test/documentation-only and preserved release line `3.0.5`. New deterministic model-inventory tests cover unavailable and failing probe adapters, invalid measurements, configuration and enumeration compatibility fallbacks, tensor serialization/metadata failures, profile validation, guarded fingerprint failures, FX tracing failure, schema absence, and persisted module-record readback.
+
+Final validation passed:
+
+- Complete repository suite: **653 passed, 18 skipped**.
+- Exact JSON coverage: **6,596/9,419 = 70.028665%**.
+- Strict aggregate threshold: **met**; required minimum is 6,594, margin **+2**.
+- Ruff for the changed test file: **passed**.
+- Optional skips: 17 unavailable `optimum.quanto` cases and 1 optional `pytest-xdist` case.
+
+The separate three-module Phase B attribution gate remains **221/265**, not complete; **44 attributable statements remain**. The next source-file targets are `src/autobliteratus/observability/telemetry_spool.py` (bounded-reader, lock/lease, rollback, pending recovery, severity, and cleanup-failure branches) and `src/autobliteratus/observability/telemetry_store.py` (resource validation, persistence, query, malformed-report, and failure-metadata branches). `pytest_plugin.py` is complete at 142/142. The Cloudflare inspection remains explicitly skipped and unresolved due to the CAPTCHA/sign-in loop.
+
+
+### PR #10 remote status after final push
+
+GitHub CLI verified PR #10 is open at `c47f218c3335dd5af6730a8ef851da04a91be5e0` against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It remains `BLOCKED` and `REVIEW_REQUIRED`. The current check snapshot has one failing Kilo Code Review and six pending checks (five CodeQL jobs and Topic Push Ref Verification); no merge or successful remote validation is claimed.
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_store.py --cov=autobliteratus.observability.telemetry_store --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-telemetry-store-final.json
+71 passed in 1.31s
+482/644 statements, 74.8447% exact focused coverage
+
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_store.py tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py tests/test_telemetry_spool.py tests/test_telemetry_plugin.py --cov=autobliteratus.observability.telemetry_store --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-telemetry-store-broader-final.json
+120 passed, 1 skipped in 9.25s
+608/644 statements, 94.4099% exact broader telemetry-store coverage
+SKIPPED [1] tests/test_telemetry_plugin.py:84: pytest-xdist is optional
+
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus --cov-report=term-missing --cov-report=json:/tmp/autobliteratus-phase3-repository-final.json
+671 passed, 1 skipped in 60.46s
+6468/9289 statements, 69.6307% exact repository coverage
+```
+
+`_96_model_export.py` remained 223/223 (100%). `ruff check tests/test_telemetry_store.py` passed. The Phase 3 target moved telemetry-store from the authoritative Phase 2 repository result of 546/644 (84.7826%) to 608/644 (94.4099%), an attributable gain of 62 covered statements. The three-module Phase B gate is not met: prior spool contribution (+77) plus this store contribution (+62) totals 139/265, with the pytest-plugin slice remaining.
+
+The complete-suite result is a synchronized-state result and is not attributed solely to this target because four remote commits were integrated before Phase 3. The exact complete-run coverage is below the mathematical >70% threshold of 6503 covered statements at the current denominator; the 70% terminal display is rounding only. The optional xdist case remains recorded as skipped. Full evidence is in [`docs/coverage-phase3-telemetry-store-2026-12-07.md`](coverage-phase3-telemetry-store-2026-12-07.md).
+
+The bounded Phase 3 initial commit was `3443aaa`; final remote equality and the amended full ID are recorded in the closing verification.
+
+#### Phase 3 delivery constraint
+
+The Phase 3 commit was pushed to `origin/phase3-telemetry-store-coverage` after GitHub rejected the direct `main` push with `GH006: Changes must be made through a pull request`. PR [#7](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/7) targets protected `main`. The PR is the authoritative delivery path; `origin/main` remains at the pre-Phase-3 synchronized commit until the repository’s protected-branch merge process completes.

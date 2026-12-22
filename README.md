@@ -6,16 +6,17 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
 - **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
-- **Current build target:** the discovery-first UTER v1 deterministic-evidence slice on `build/uter-v1-deterministic-evidence-20261207`, based on `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1`. The scalar fixture, schema, runtime validator, and 12 focused tests pass; the isolated wheel contains the schema and declares `jsonschema`. The full test suite passed in the isolated Python 3.12 environment on 2026-12-10: **634 passed, 1 optional `pytest-xdist` test skipped**. The Quanto int4 extension compiled after installing the matching system Python development headers. `make lint` and `make lint-all` also passed in the December 7 target sweep. This is fixture-contract evidence only: no arbitrary-architecture qualification, legacy evidence adapters, proposal/firewall integration, mutation authorization, or UTER-to-export/reload/model-card continuity is claimed. See the [2026-12-07 build-progress record](docs/build-progress-2026-12-07.md).
+- **Current integration target:** `consolidation/production-mainline-2026-12-22`, a separate integration branch based on `main`. It combines release hardening, specialty quantization/export, and Phase 3/4 coverage while preserving source PR histories; integration validation remains in progress. This is not a release or hardware qualification claim. See the [Phase 3 report](docs/coverage-phase3-telemetry-store-2026-12-07.md), [Phase 4 report](docs/coverage-phase4-pytest-plugin-2026-12-17.md), [2026-12-11 specialty pipeline record](docs/build-progress-2026-12-11.md), and [testing log](testing/TESTING_LOG.md) for scoped results.
 - **Prior M3.1.0 qualification and coverage evidence (2026-12-02):** historical results include 18 delta/export-focused tests, 70 transaction/export boundary tests, 560 full-suite tests with 1 optional skip, 21 Quanto compatibility/integration cases, eight Llama/Qwen2 int4/int8 cases, and 5,847/9,289 statements (62.95%) in the Phase 2 repository-wide run. See [`docs/coverage-phase2-telemetry-spool-2026-12-02.md`](docs/coverage-phase2-telemetry-spool-2026-12-02.md), the Phase 1 report [`docs/coverage-phase1-model-inventory-2026-12-02.md`](docs/coverage-phase1-model-inventory-2026-12-02.md), and the baseline [`docs/coverage-summary-2026-12-02.md`](docs/coverage-summary-2026-12-02.md). The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
 - **Hardware evaluation matrix:** [benchmarks/hardware-matrix.md](benchmarks/hardware-matrix.md)
-- **Latest build progress and validation limits:** [docs/build-progress-2026-12-07.md](docs/build-progress-2026-12-07.md)
+- **Latest build progress and validation limits:** [docs/build-progress-2026-12-11.md](docs/build-progress-2026-12-11.md)
 - **Targeted coverage improvement plan:** [docs/coverage-testing-plan-70pct-2026-12-02.md](docs/coverage-testing-plan-70pct-2026-12-02.md)
 - **Phase 1 inventory coverage evidence:** [docs/coverage-phase1-model-inventory-2026-12-02.md](docs/coverage-phase1-model-inventory-2026-12-02.md)
 - **Phase 2 telemetry-spool coverage evidence:** [docs/coverage-phase2-telemetry-spool-2026-12-02.md](docs/coverage-phase2-telemetry-spool-2026-12-02.md)
+- **Phase 3 telemetry-store coverage evidence:** [docs/coverage-phase3-telemetry-store-2026-12-07.md](docs/coverage-phase3-telemetry-store-2026-12-07.md)
 - **Milestone and commit operating rules:** [docs/milestone-plan-3.0.5.md](docs/milestone-plan-3.0.5.md)
 - **Remaining pipeline toolchains and handoff gates:** [docs/toolchain-handoff-2026-11-22.md](docs/toolchain-handoff-2026-11-22.md)
 - **Pipeline telemetry database design and measurable build plan:** [docs/pipeline-observability-database-plan.md](docs/pipeline-observability-database-plan.md)
@@ -140,6 +141,28 @@ pipeline.
 ```bash
 autobliteratus --config configs/run-plan.example.yaml --plan-only
 ```
+
+### Specialty quantization/export profile
+
+The specialty profile leaves the general dependency graph unchanged. Its base graph is architecture detection → calibrated quantization → validated export. Optional fingerprint, provenance, reproducibility, memory, and model-card stages run from the quantized model; export waits for every selected stage. Refusal ablation is not part of this profile.
+
+```text
+src/autobliteratus/pipelines/
+├── __init__.py
+└── quantization_export.py
+```
+
+Preview the exact execution order and dependencies without loading model weights:
+
+```bash
+autobliteratus --pipeline-profile quantization-export \
+  --model-path /path/to/model \
+  --quantization quanto-int8 \
+  --calibration-data ./calibration.txt \
+  --plan-only
+```
+
+The profile reuses the shared `run_pipeline` model loader, mutation authorization, transaction, stage implementations, and export validation. A modifying run still requires explicit `--allow-mutation` and the existing promoted-mapping capability. Optional reports can be selected with `--enable` and remain limited to the stages named in the [pipeline progress record](docs/build-progress-2026-12-11.md).
 
 ## Focused Llama/Qwen2 quantization coverage
 
@@ -362,3 +385,36 @@ memory; the package writes the resulting model to the separate output path.
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 See [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md) for audited paths, known legacy naming discrepancies, and the relocation policy.
+
+
+### 2026-12-17 coverage follow-up
+
+The Phase B follow-up added deterministic malformed-JSONL recovery and spool size/record-limit tests plus additional model-inventory contract tests. The focused spool/inventory run passed 63 tests and Ruff passed; the broader telemetry run passed 75 tests with one optional xdist skip. `telemetry_spool.py` gained 3 attributable covered statements, moving Phase B attribution to **221/265** with 44 remaining; the Phase B gate remains open.
+
+After provisioning the declared `jsonschema>=4.18,<5` dependency in the sandbox, the complete suite passed **633 tests with 18 documented skips**. Fresh exact repository coverage is **6,537/9,419 (69.4023%)**. Strict >70% now requires 6,594 covered statements, leaving 57 statements because the synchronized denominator increased. `_96_model_export.py` remains 223/223. See [`docs/coverage-phase4-pytest-plugin-2026-12-17.md`](docs/coverage-phase4-pytest-plugin-2026-12-17.md) for exact commands and limitations.
+
+The Cloudflare Workers build for PR #10 commit `fe360c2` remains recorded as failed/not deployed. Dashboard inspection was skipped after a CAPTCHA loop and sign-in redirect; no deployment conclusion is inferred from the unavailable logs.
+
+
+### 2026-12-17 final coverage follow-up
+
+The final deterministic follow-up added model-inventory tests for probe availability and exceptions, invalid measurements and restoration, configuration/enumeration fallbacks, tensor conversion and metadata errors, profile-validation boundaries, guarded fingerprints, FX tracing failure, schema absence, and persisted module-record readback. The complete suite passed **653 tests with 18 documented skips**, and Ruff passed for the changed test file. Exact repository coverage is **6,596/9,419 statements (70.028665%)**, strictly above the 70% threshold; 6,594 statements were required, giving a two-statement margin. The skips are 17 optional `optimum.quanto` cases and one optional `pytest-xdist` case.
+
+The separate Phase B three-module attribution gate remains open at **221/265**, with **44 attributable statements outstanding**. The next targets are `src/autobliteratus/observability/telemetry_spool.py` for bounded-reader, lock/lease, rollback, pending-recovery, severity, and cleanup-failure branches, and `src/autobliteratus/observability/telemetry_store.py` for resource validation, persistence/query, malformed-report, and failure-metadata branches. `pytest_plugin.py` is complete at 142/142. Coverage evidence remains separate from production readiness, backend/accelerator qualification, universal model support, real-model quality/safety, and delta-stage promotion. Cloudflare inspection remains skipped and unresolved after the CAPTCHA/sign-in loop, per user direction.
+
+
+The post-push GitHub CLI snapshot confirms PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) is open at `c47f218c3335dd5af6730a8ef851da04a91be5e0` against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It remains `BLOCKED` and `REVIEW_REQUIRED`. Remote checks currently show one failing Kilo Code Review and six pending checks (five CodeQL jobs plus Topic Push Ref Verification); no merge or passing remote check set is claimed.
+
+### 2026-12-17 PR #10 check diagnosis and Phase B target map
+
+The failing **Kilo Code Review** check was diagnosed from its check-run record and its bot comment on PR #10. The conclusion is `action_required`, the output title is *Insufficient credits to run review*, and the summary is *Review could not start because the account has insufficient credits.* The bot comment repeats that the review did not run and offers adding credits or switching to a free model. The pull request has **zero review comments and zero annotations**, so the check reports no code defect: it fails before analysis begins and cannot be cleared by changing the diff.
+
+The required fixes are account- or configuration-level:
+
+1. Add credits at `app.kilo.ai` or switch the reviewer to a free model, then re-run the check on head `d485b3e`.
+2. Remove Kilo from the required-check set for `main` if it is not intended to gate merges.
+3. Dismiss or override the check through branch-protection administration if the organization accepts an unaudited review.
+
+A fresh GitHub CLI snapshot on 2026-12-17 for head `d485b3e` shows the earlier pending checks resolved: **2 failing, 7 successful, 1 skipped, 0 pending**. The five CodeQL jobs and Topic Push Ref Verification all passed. The second failure is the Cloudflare `Workers Builds` job for `d485b3e` (failed, not deployed), whose logs remain uninspected per the user's Cloudflare skip. CodeRabbit is skipped because the repository is below its automatic-review threshold.
+
+The remaining **44 attributable Phase B statements** were resolved to exact clusters from the authoritative coverage JSON. `telemetry_spool.py` has 56 missed statements overall; the gate-eligible clusters are bounded reader limits and OSError breaks (18, lines 351–392), file lock acquire/release including Windows paths (7, 419–444), pending-spool candidate skips (5, 841–859), directory fsync unsupported-errno handling (4, 100–123), collector transaction rollback (3, 822–824), read-lock and lease state (3, 476–489), private spool directory creation failures (3, 128–145), and validation/severity/cleanup returns (13, 189–305, 412–413, 542–605, 879). `telemetry_store.py` has 98 missed statements, clustered as resource-budget report rejections (17, 253–355), missing-metric validation (16, 370–397), writer-lock timeout and Windows unlock (10, 699–724), benchmark CSV normalization failures (9, 580–633), benchmark JSON rejections (8, 531–573), benchmark field coercion (15, 442–511), resource number and failure-metadata coercion (9, 192–230), and schema/symlink/CSV/rollback guards (14, 736–1083). Windows-only locking branches cannot execute on the Linux runner and need platform-conditional tests rather than coverage exclusions.
