@@ -162,3 +162,12 @@ Validation recorded for this target:
 - `make lint-all` — **failed** on the unchanged pre-existing Ruff import-order issue in `tests/test_versioning.py`; no unrelated fix was included.
 
 This evidence does not complete M3.1.0 or the discovery-first plan. The existing-evidence adapters, append-only persistence, proposal/review handoff, arbitrary-model evaluation, and Gate D authorized edit-to-safe-export/reload/model-card continuity remain open. UTER evidence or review does not grant mutation authorization. See [`docs/build-progress-2026-12-07.md`](build-progress-2026-12-07.md) and [`docs/implementation-status.md`](implementation-status.md) for the detailed current state and exact limits.
+
+
+## Specialty quantization/export pipeline — 2026-12-11
+
+A dedicated `quantization-export` profile was added on topic branch `build/specialty-quantization-export-20261211`. Its graph isolates architecture detection, calibrated quantization, and validated export from refusal ablation while retaining the shared runner, mutation authorization, transaction, and export-validation path. Optional fingerprint, provenance, reproducibility, memory, and model-card stages use post-quantization outputs and are included only when selected. The general profile and its dependency semantics remain unchanged.
+
+Validation passed: `PYTHONPATH=src make test` reported **641 passed, 1 optional `pytest-xdist` skip**; `make lint`, `make lint-all`, `make build`, `make version-check` (`3.0.5`), and `git diff --check` passed. The build produced the v3.0.5 wheel and source distribution and included the specialty package. Exact commands, the initial repaired test-double compatibility issue, the existing setuptools license deprecation warning, and qualification limits are in [`docs/build-progress-2026-12-11.md`](build-progress-2026-12-11.md).
+
+The implementation does not claim release qualification, model-quality or safety improvement, large-model behavior, or accelerator support. The application version remains **3.0.5**; no release bump was authorized for this topic-branch implementation.

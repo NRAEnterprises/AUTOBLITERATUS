@@ -6,13 +6,13 @@ AUTOBLITERATUS is an experimental Python toolkit for model ablation, evaluation,
 
 - **Current repository layout and status rules:** [docs/REPOSITORY_STATE.md](docs/REPOSITORY_STATE.md)
 - **Current release line:** **v3.0.5**; canonical declarations are checked with `make version-check`.
-- **Current build target:** the discovery-first UTER v1 deterministic-evidence slice on `build/uter-v1-deterministic-evidence-20261207`, based on `origin/main` at `54031a16d5e11d588c2cfd442c9160993ea10bc1`. The scalar fixture, schema, runtime validator, and 12 focused tests pass; the isolated wheel contains the schema and declares `jsonschema`. The full test suite passed in the isolated Python 3.12 environment on 2026-12-10: **634 passed, 1 optional `pytest-xdist` test skipped**. The Quanto int4 extension compiled after installing the matching system Python development headers. `make lint` and `make lint-all` also passed in the December 7 target sweep. This is fixture-contract evidence only: no arbitrary-architecture qualification, legacy evidence adapters, proposal/firewall integration, mutation authorization, or UTER-to-export/reload/model-card continuity is claimed. See the [2026-12-07 build-progress record](docs/build-progress-2026-12-07.md).
+- **Current build target:** the specialty quantization/export pipeline on `build/specialty-quantization-export-20261211`, based on synchronized `origin/main` at `5aeabad96abdd16ea0c45a8a0fda73f667859070`. It adds an isolated architecture-detection → quantization → export graph, optional post-quantization reports, and a CLI profile while retaining the general pipeline's graph and shared transaction/firewall. Validation on 2026-12-11: **641 passed, 1 optional `pytest-xdist` test skipped**; the version remains **3.0.5**. See the [2026-12-11 build-progress record](docs/build-progress-2026-12-11.md).
 - **Prior M3.1.0 qualification and coverage evidence (2026-12-02):** historical results include 18 delta/export-focused tests, 70 transaction/export boundary tests, 560 full-suite tests with 1 optional skip, 21 Quanto compatibility/integration cases, eight Llama/Qwen2 int4/int8 cases, and 5,847/9,289 statements (62.95%) in the Phase 2 repository-wide run. See [`docs/coverage-phase2-telemetry-spool-2026-12-02.md`](docs/coverage-phase2-telemetry-spool-2026-12-02.md), the Phase 1 report [`docs/coverage-phase1-model-inventory-2026-12-02.md`](docs/coverage-phase1-model-inventory-2026-12-02.md), and the baseline [`docs/coverage-summary-2026-12-02.md`](docs/coverage-summary-2026-12-02.md). The delta stage remains deliberately disabled pending an explicit delta opt-in/context schema and promotion review.
 - **Implementation status:** [docs/implementation-status.md](docs/implementation-status.md)
 - **Pipeline and optional stages:** [docs/advanced-stages.md](docs/advanced-stages.md)
 - **Run plans, placement, and sharded exports:** [docs/run-plans-and-sharding.md](docs/run-plans-and-sharding.md)
 - **Hardware evaluation matrix:** [benchmarks/hardware-matrix.md](benchmarks/hardware-matrix.md)
-- **Latest build progress and validation limits:** [docs/build-progress-2026-12-07.md](docs/build-progress-2026-12-07.md)
+- **Latest build progress and validation limits:** [docs/build-progress-2026-12-11.md](docs/build-progress-2026-12-11.md)
 - **Targeted coverage improvement plan:** [docs/coverage-testing-plan-70pct-2026-12-02.md](docs/coverage-testing-plan-70pct-2026-12-02.md)
 - **Phase 1 inventory coverage evidence:** [docs/coverage-phase1-model-inventory-2026-12-02.md](docs/coverage-phase1-model-inventory-2026-12-02.md)
 - **Phase 2 telemetry-spool coverage evidence:** [docs/coverage-phase2-telemetry-spool-2026-12-02.md](docs/coverage-phase2-telemetry-spool-2026-12-02.md)
@@ -140,6 +140,28 @@ pipeline.
 ```bash
 autobliteratus --config configs/run-plan.example.yaml --plan-only
 ```
+
+### Specialty quantization/export profile
+
+The specialty profile leaves the general dependency graph unchanged. Its base graph is architecture detection → calibrated quantization → validated export. Optional fingerprint, provenance, reproducibility, memory, and model-card stages run from the quantized model; export waits for every selected stage. Refusal ablation is not part of this profile.
+
+```text
+src/autobliteratus/pipelines/
+├── __init__.py
+└── quantization_export.py
+```
+
+Preview the exact execution order and dependencies without loading model weights:
+
+```bash
+autobliteratus --pipeline-profile quantization-export \
+  --model-path /path/to/model \
+  --quantization quanto-int8 \
+  --calibration-data ./calibration.txt \
+  --plan-only
+```
+
+The profile reuses the shared `run_pipeline` model loader, mutation authorization, transaction, stage implementations, and export validation. A modifying run still requires explicit `--allow-mutation` and the existing promoted-mapping capability. Optional reports can be selected with `--enable` and remain limited to the stages named in the [pipeline progress record](docs/build-progress-2026-12-11.md).
 
 ## Focused Llama/Qwen2 quantization coverage
 
