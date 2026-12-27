@@ -283,3 +283,5 @@ Final sign-off remains subject to these explicit limits:
 2. The strict aggregate gate was met independently at **6,596/9,419 = 70.028665%**, with a margin of two statements in that authoritative run. The later focused telemetry JSON is not a replacement for that repository-wide measurement.
 3. The new Windows module is structurally complete but has only Linux skip evidence until the `windows-latest` workflow executes successfully.
 4. Coverage evidence does not establish production readiness, universal backend support, accelerator qualification, real-model quality/safety, or promotion of the report-only delta stage.
+
+The first manual Windows dispatch, run `52086571009` at commit `b57275d`, was blocked before test collection because the workflow did not install `pytest-cov`; pytest rejected the coverage arguments. This is an environment/workflow failure, not a failed locking assertion. The workflow now installs `pytest-cov` explicitly and requires a fresh run before Windows branch coverage can be signed off.

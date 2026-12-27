@@ -394,3 +394,5 @@ telemetry_store.py: 564/644 (88% terminal display)
 ```
 
 `python3 -m py_compile` passed for all three new/changed test modules, Ruff passed, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. This tranche adds test evidence only; no production implementation behavior changed, and Windows branch results remain pending execution on `windows-latest`.
+
+The first dispatched Windows workflow run was `52086571009` for commit `b57275d`. Setup, checkout, Python installation, and version validation passed, but the locking step failed before test collection because `pytest-cov` was not included in the project `dev` extra; pytest rejected the `--cov` arguments. This is recorded as an environment/workflow failure, not a test failure and not Windows coverage evidence. The workflow was corrected to install `pytest-cov` explicitly and requires a fresh run.
