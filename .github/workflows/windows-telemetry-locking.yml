@@ -1,0 +1,54 @@
+name: Windows Telemetry Store Locking
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase4-pytest-plugin-coverage
+
+permissions:
+  contents: read
+
+jobs:
+  windows-msvcrt-locking:
+    name: Windows msvcrt locking tests
+    runs-on: windows-latest
+    steps:
+      - name: Check out the pushed branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install -e ".[dev,observability]"
+
+      - name: Check version consistency
+        shell: pwsh
+        run: python scripts/bump_version.py --check
+
+      - name: Run Windows locking tests with branch coverage
+        shell: pwsh
+        run: >-
+          python -m pytest -q -rs
+          tests/test_telemetry_store_windows.py
+          --cov=autobliteratus.observability.telemetry_store
+          --cov-branch
+          --cov-report=term-missing
+          --cov-report=xml:windows-telemetry-store-coverage.xml
+
+      - name: Run focused Ruff checks
+        shell: pwsh
+        run: python -m ruff check tests/test_telemetry_store_windows.py src/autobliteratus/observability/telemetry_store.py
+
+      - name: Upload Windows coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-telemetry-store-coverage
+          path: windows-telemetry-store-coverage.xml

@@ -244,3 +244,42 @@ PYTHONPATH=src python3 -m pytest -q -rs \
 ```
 
 The fresh focused JSON measured `telemetry_spool.py` at **524/563 (93%)** and `telemetry_store.py` at **564/644 (88%)**. The five skips are Windows-only tests on Linux, not covered statements. This focused result does not replace the authoritative repository-wide aggregate JSON and does not by itself change the Phase B attribution count.
+
+
+## Remaining `telemetry_spool.py` edge-case test design
+
+The fresh focused JSON leaves 39 spool statements uncovered. The remaining lines are grouped below by contract rather than by raw line number:
+
+| Lines | Contract | Deterministic test design |
+|---|---|---|
+| 103 | Non-POSIX directory fsync no-op | Patch the module's platform marker only within the helper seam, call `_fsync_directory()`, and assert no open/fsync operation. Prefer a Windows runner for the native result. |
+| 121–123 | Directory fsync failure classification | Fake `os.fsync()` with an unsupported errno and assert suppression; repeat with `EIO` and assert propagation; verify descriptor closure in both cases. |
+| 137, 141, 145 | Spool-directory parent/target/permission failures | Use a root-like missing-parent sentinel for the loop break; patch `mkdir`/`is_dir` to produce a non-directory target; patch `chmod`/`stat` to prove restrictive-mode failure is propagated. |
+| 189 | Producer validation failure | Patch or construct an event that fails `_validate_event()` after canonical construction and assert the producer raises `ValueError` with the validation reason. |
+| 224, 230 | ISO timestamp length and timezone rejection | Call `_iso_datetime()` with a 65-character value and a naive ISO string; assert `None` for both, plus a valid `Z` value as the control. |
+| 244, 259 | Event shape and event-ID validation | Directly call `_validate_event()` with an exact-field mismatch and a malformed digest; assert `fields` and `event_id` reasons. |
+| 304–305 | Validation exception recovery | Supply a candidate outcome with an invalid status/type through `_validate_event()` or the reader and assert the expected rejection reason without affecting later valid records. |
+| 388–390 | Oversized drain crossing aggregate cap | Use a bounded oversized line whose drain reaches the aggregate limit after a partial chunk; assert the record is counted malformed and later files are not read past the cap. |
+| 424–444 | Native spool lock acquire/release | On Windows, use the new msvcrt fake and assert seek, `LK_NBLCK`, `LK_UNLCK`, retry, timeout, and close behavior. On POSIX, retain the existing `fcntl` contract tests. |
+| 476–477 | Lock-file open failure means held | Patch `os.open()` for an existing lock file to raise `OSError`; assert `_file_lock_is_held()` returns `True` fail-closed. |
+| 489 | Active controller lease short-circuits worker scan | Make the controller lock appear held and assert `_active_lease_held()` does not inspect worker locks. |
+| 542 | Read lock rejects active lease | Acquire a controller or worker lease, enter `_spool_read_lock()`, and assert `ActiveSpoolError`; release the lease in `finally`. |
+| 565 | Warning severity | Directly exercise skipped, xfail, and xpassed outcomes and assert warning severity; retain failed/run-status failure as error controls. |
+| 605 | Collection/database failure cleanup | Force the collection transaction or persistence operation to fail and assert the connection closes and the spool read lock is released. |
+| 822–824 | Collector rollback | Fake a post-write SQL operation to raise `BaseException`; assert `ROLLBACK` is issued and the original exception propagates. |
+| 841, 850–851, 855, 859 | Pending-spool candidate races | Cover absent root, invalid UUID candidate, `ActiveSpoolError`, and `FileNotFoundError` between scan and collection; assert other candidates continue and invalid spools remain retained where specified. |
+| 879 | Cleanup race | Exercise `ActiveSpoolError` and `FileNotFoundError` from the read lock and assert cleanup returns `False` without deleting unrelated paths. |
+
+The highest-value next Linux-executable targets are the fsync errno pair, lock-file open failure, active-lease/read-lock rejection, warning severity, transaction rollback, and pending-spool race cases. The Windows lock lines should be closed only by the `windows-latest` job, not by Linux simulation or coverage pragmas.
+
+
+## Phase 4 final sign-off assessment
+
+The Phase 4 target itself is complete: `pytest_plugin.py` reached **142/142 statements (100%)**, its focused tests passed, the broader telemetry suite passed, Ruff passed, version consistency passed, and no production implementation change was required for the plugin target. The subsequent bounded-reader and store tests are follow-up coverage work, not a reason to reopen the Phase 4 plugin target.
+
+Final sign-off remains subject to these explicit limits:
+
+1. Phase B attribution remains **221/265** in the authoritative repository-wide accounting; the focused follow-up result does not claim the remaining 44 statements are closed.
+2. The strict aggregate gate was met independently at **6,596/9,419 = 70.028665%**, with a margin of two statements in that authoritative run. The later focused telemetry JSON is not a replacement for that repository-wide measurement.
+3. The new Windows module is structurally complete but has only Linux skip evidence until the `windows-latest` workflow executes successfully.
+4. Coverage evidence does not establish production readiness, universal backend support, accelerator qualification, real-model quality/safety, or promotion of the report-only delta stage.

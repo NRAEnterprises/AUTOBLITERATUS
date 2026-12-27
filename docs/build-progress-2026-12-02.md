@@ -366,6 +366,12 @@ Fixes are account- or configuration-level: add credits or switch to a free model
 
 The remaining 44 attributable Phase B statements were mapped to exact clusters. `telemetry_spool.py` (56 missed overall) covers bounded reader limits and OSError breaks (18, 351–392), file locks including Windows paths (7, 419–444), pending-spool skips (5, 841–859), fsync errno handling (4, 100–123), rollback (3, 822–824), read-lock and lease state (3, 476–489), spool directory failures (3, 128–145), and validation/severity/cleanup returns (13, 189–305, 412–413, 542–605, 879). `telemetry_store.py` (98 missed overall) covers resource-budget rejections (17, 253–355), missing-metric validation (16, 370–397), writer-lock timeout and Windows unlock (10, 699–724), CSV normalization failures (9, 580–633), JSON rejections (8, 531–573), field coercion (15, 442–511), resource number and failure-metadata coercion (9, 192–230), and schema/symlink/CSV/rollback guards (14, 736–1083). Windows-only branches need platform-conditional tests, not coverage exclusions.
 
+The remaining 39 focused spool misses were analyzed into deterministic contracts: fsync unsupported versus hard-error errno handling; private-directory parent, target, and permission failures; producer and event-shape validation; aggregate-limit drain crossing; lock-file open failure; active lease/read-lock rejection; warning severity; collector transaction rollback; pending-spool scan races; and cleanup races. The exact line-group designs and Windows boundary are recorded in the Phase 4 report. The highest-value next Linux tranche is the fsync, lock-file, lease/read-lock, severity, rollback, and pending-spool group.
+
+A new `.github/workflows/windows-telemetry-locking.yml` workflow was added for `windows-latest`. It supports manual dispatch and pushes to `phase4-pytest-plugin-coverage`, installs the development/observability extras, checks version consistency, runs `tests/test_telemetry_store_windows.py` with `--cov-branch`, runs focused Ruff, and uploads the XML coverage artifact. A queued or skipped Windows job is not treated as branch-coverage evidence.
+
+Phase 4 sign-off assessment: `pytest_plugin.py` remains complete at 142/142 statements and its required focused/broader validations passed. Phase B remains open at 221/265, the authoritative strict aggregate gate remains independently met at 6,596/9,419, and Windows msvcrt coverage remains pending until the new workflow executes on `windows-latest`.
+
 
 ## Bounded-reader, Windows-locking, and store-validation test tranche — 2026-12-27
 
