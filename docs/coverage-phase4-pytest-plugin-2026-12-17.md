@@ -281,7 +281,9 @@ Final sign-off remains subject to these explicit limits:
 
 1. Phase B attribution remains **221/265** in the authoritative repository-wide accounting; the focused follow-up result does not claim the remaining 44 statements are closed.
 2. The strict aggregate gate was met independently at **6,596/9,419 = 70.028665%**, with a margin of two statements in that authoritative run. The later focused telemetry JSON is not a replacement for that repository-wide measurement.
-3. The new Windows module is structurally complete but has only Linux skip evidence until the `windows-latest` workflow executes successfully.
+3. The new Windows module has now executed successfully on `windows-latest` in run `52086899849`; the uploaded narrow-scope XML reports `telemetry_store.py` at 22.2% line coverage and 4.255% branch coverage. This verifies the real msvcrt branch execution, but does not represent full telemetry-store coverage.
 4. Coverage evidence does not establish production readiness, universal backend support, accelerator qualification, real-model quality/safety, or promotion of the report-only delta stage.
 
 The first manual Windows dispatch, run `52086571009` at commit `b57275d`, was blocked before test collection because the workflow did not install `pytest-cov`; pytest rejected the coverage arguments. This is an environment/workflow failure, not a failed locking assertion. The workflow now installs `pytest-cov` explicitly and requires a fresh run before Windows branch coverage can be signed off.
+
+The corrected manual dispatch `52086899849` passed all five Windows locking tests, focused Ruff, version validation, and coverage artifact upload. Windows platform execution is therefore verified for the initial locking scaffold; the remaining Phase B and broader store/spool edge cases remain separate targets.
