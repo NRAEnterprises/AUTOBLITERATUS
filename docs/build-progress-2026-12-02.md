@@ -32,6 +32,19 @@
 
 A failed, skipped, or environment-blocked check must remain explicitly recorded as such and must not be represented as passing.
 
+## Post-reset Phase B bounded-reader template validation — 2026-12-27
+
+The official `phase4-pytest-plugin-coverage` checkout was reconstructed and synchronized at `84a65713d976f3feb6425e19637f153ab2cc1c06`, equal to `origin/phase4-pytest-plugin-coverage`. The corrected bounded-reader templates deliberately target guarded source lines 342, 350, 360, and 378; blanket `Path.stat` patching is not valid because `Path.is_file()` performs an earlier stat outside the reader's guarded `try`.
+
+Validation evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q /tmp/template_check/test_reader_templates.py
+5 passed in 0.11s
+```
+
+The first restored scratch attempt was **1 failed, 4 passed** because the oversized-drain fixture exceeded the admission byte limit before reaching line 378. The fixture was corrected with an admission-only synthetic size and the rerun passed. These remain test templates and scratch validation, not committed production tests; coverage metrics and the Phase B 265-statement gate are unchanged. The release line remains `v3.0.5` / `3.0.5`.
+
 ## M3.1.0 initial qualification slice
 
 The first logical target after the completed M3.0.5 synchronization milestone is M3.1.0, delta-artifact integration and qualification. The initial bounded slice ran the real PyTorch tiny-model matrix and its supporting artifact/firewall contracts:

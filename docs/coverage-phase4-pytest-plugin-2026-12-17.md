@@ -47,6 +47,19 @@ SKIPPED [1] tests/test_telemetry_plugin.py:85: pytest-xdist is optional
 
 Attributable Phase 4 contribution: **+79 covered statements**, **-79 missed statements**, and **+55.6338 percentage points** relative to the authoritative imported-module baseline.
 
+## Bounded-reader follow-up templates — 2026-12-27
+
+The remaining bounded-reader OSError/stat-failure paths are documented in [`docs/telemetry-spool-bounded-reader-test-templates-2026-12-17.md`](telemetry-spool-bounded-reader-test-templates-2026-12-17.md). The templates use source-line-aware deterministic injection for admission line 342, record-limit line 350, aggregate-limit line 360, and oversized-drain line 378. This is required because `Path.is_file()` invokes `stat()` before the guarded reader branches; a blanket `Path.stat` monkeypatch would fail outside the intended `try` block.
+
+After the sandbox reset removed `pytest`, the restored scratch validation was rerun after reinstalling the declared test runner and DuckDB extra:
+
+```text
+PYTHONPATH=src python3 -m pytest -q /tmp/template_check/test_reader_templates.py
+5 passed in 0.11s
+```
+
+The first rerun exposed and corrected an oversized-drain fixture admission issue. This scratch result does not change the authoritative coverage JSON or claim Phase B completion; the templates are not committed repository tests.
+
 ## Broader telemetry result
 
 ```text
