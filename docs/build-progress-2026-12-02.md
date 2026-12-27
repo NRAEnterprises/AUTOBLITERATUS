@@ -365,3 +365,26 @@ The failing `Kilo Code Review` check was inspected through the GitHub check-run 
 Fixes are account- or configuration-level: add credits or switch to a free model and re-run; remove Kilo from the required-check set; or dismiss/override the check administratively. A fresh GitHub CLI snapshot for `d485b3e` shows **2 failing, 7 successful, 1 skipped, 0 pending**: all five CodeQL jobs and Topic Push Ref Verification passed, the Cloudflare Workers build for `d485b3e` failed and was not deployed (logs uninspected per user direction), and CodeRabbit is skipped below its review threshold.
 
 The remaining 44 attributable Phase B statements were mapped to exact clusters. `telemetry_spool.py` (56 missed overall) covers bounded reader limits and OSError breaks (18, 351–392), file locks including Windows paths (7, 419–444), pending-spool skips (5, 841–859), fsync errno handling (4, 100–123), rollback (3, 822–824), read-lock and lease state (3, 476–489), spool directory failures (3, 128–145), and validation/severity/cleanup returns (13, 189–305, 412–413, 542–605, 879). `telemetry_store.py` (98 missed overall) covers resource-budget rejections (17, 253–355), missing-metric validation (16, 370–397), writer-lock timeout and Windows unlock (10, 699–724), CSV normalization failures (9, 580–633), JSON rejections (8, 531–573), field coercion (15, 442–511), resource number and failure-metadata coercion (9, 192–230), and schema/symlink/CSV/rollback guards (14, 736–1083). Windows-only branches need platform-conditional tests, not coverage exclusions.
+
+
+## Bounded-reader, Windows-locking, and store-validation test tranche — 2026-12-27
+
+After synchronizing `phase4-pytest-plugin-coverage` at `198e1c5340a306bdce5e03e8671ad4c4a7621382`, the five bounded-reader scratch templates were adapted into `tests/test_telemetry_spool.py`. The tests target guarded admission, record-limit, aggregate-limit, and oversized-drain `stat()` failures plus candidate-file `open()` failure. A new `tests/test_telemetry_store_windows.py` establishes the Windows-only module structure and five tests for acquisition/release, transient retry, timeout, body-exception cleanup, and same-thread reentrancy. A new `tests/test_telemetry_store_validation.py` covers resource integer/number/double coercion, failure metadata allowlisting, benchmark identifiers/numbers/timestamps, and benchmark record defaults/rejections.
+
+Authoritative focused telemetry validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_spool.py tests/test_telemetry_store.py \
+  tests/test_telemetry_store_validation.py tests/test_telemetry_store_windows.py \
+  tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py \
+  --cov=autobliteratus.observability.telemetry_spool \
+  --cov=autobliteratus.observability.telemetry_store \
+  --cov-report=json:/tmp/autobliteratus-phaseb-telemetry.json
+121 passed, 5 skipped in 5.34s
+SKIPPED [5]: Windows msvcrt branch; Linux execution is not Windows coverage
+telemetry_spool.py: 524/563 (93% terminal display)
+telemetry_store.py: 564/644 (88% terminal display)
+```
+
+`python3 -m py_compile` passed for all three new/changed test modules, Ruff passed, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. This tranche adds test evidence only; no production implementation behavior changed, and Windows branch results remain pending execution on `windows-latest`.

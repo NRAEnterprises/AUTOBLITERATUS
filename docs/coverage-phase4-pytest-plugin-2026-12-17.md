@@ -222,3 +222,25 @@ The 44 attributable statements were resolved to concrete clusters from the autho
 `telemetry_store.py` clusters: resource-budget report rejections (17, 253–355); missing-metric validation (16, 370–397); writer-lock timeout and Windows unlock (10, 699–724); benchmark CSV normalization failures (9, 580–633); benchmark JSON rejections (8, 531–573); benchmark field coercion (15, 442–511); resource number and failure-metadata coercion (9, 192–230); schema, symlink, CSV-ledger, rollback, and extension guards (14, 736–1083).
 
 The Windows-only locking branches cannot execute on the Linux runner and require platform-conditional tests; they must not be silenced with coverage exclusions or pragmas.
+
+
+## Production-test tranche — 2026-12-27
+
+The five bounded-reader templates were promoted into `tests/test_telemetry_spool.py`. The new tests cover guarded admission, record-limit, aggregate-limit, and oversized-drain `stat()` failures plus candidate-file `open()` failure. The Windows plan was given an initial test module, `tests/test_telemetry_store_windows.py`, with acquisition/release, retry, timeout, body-exception cleanup, and same-thread reentrancy cases. Linux correctly skips these five tests because the actual `os.name == "nt"` branch cannot execute there.
+
+The validation/coercion tranche was added in `tests/test_telemetry_store_validation.py` for resource numeric boundaries, failure metadata allowlisting, benchmark identifiers, numeric values, timestamps, record defaults, and invalid contract fields.
+
+Fresh telemetry-focused evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_spool.py tests/test_telemetry_store.py \
+  tests/test_telemetry_store_validation.py tests/test_telemetry_store_windows.py \
+  tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py \
+  --cov=autobliteratus.observability.telemetry_spool \
+  --cov=autobliteratus.observability.telemetry_store \
+  --cov-report=json:/tmp/autobliteratus-phaseb-telemetry.json
+121 passed, 5 skipped in 5.34s
+```
+
+The fresh focused JSON measured `telemetry_spool.py` at **524/563 (93%)** and `telemetry_store.py` at **564/644 (88%)**. The five skips are Windows-only tests on Linux, not covered statements. This focused result does not replace the authoritative repository-wide aggregate JSON and does not by itself change the Phase B attribution count.

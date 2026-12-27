@@ -4,6 +4,8 @@ import hashlib
 import os
 import subprocess
 import sys
+import traceback
+from pathlib import Path
 
 import pytest
 
@@ -656,6 +658,24 @@ def _valid_event(run_id, event_type="test_phase", **overrides):
     return make_spool_event(run_id, "gw0", event_type, **defaults)
 
 
+def _fail_stat_at_line(monkeypatch, source_line, *, target_name=None):
+    """Raise only at a guarded reader stat, not through Path.is_file()."""
+    original_stat = Path.stat
+    hits = {"count": 0}
+
+    def patched(path, *args, **kwargs):
+        caller = traceback.extract_stack()[-2]
+        if caller.lineno == source_line and (
+            target_name is None or path.name == target_name
+        ):
+            hits["count"] += 1
+            raise OSError(f"synthetic stat failure at line {source_line}")
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", patched)
+    return hits
+
+
 def test_event_producer_rejects_invalid_identity_contracts(tmp_path):
     run_id = "d8d7e4d5-8f4a-42f9-9fa2-5a3c104a1ef4"
     with pytest.raises(ValueError, match="run identifier"):
@@ -959,3 +979,107 @@ def test_validation_exception_is_counted_and_recovery_continues(tmp_path, monkey
 
     assert malformed >= 1
     assert events
+
+
+def test_record_limit_stat_failure_counts_unread_records(tmp_path, monkeypatch):
+    run_id = "11111111-1111-4111-8111-111111111111"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    (spool / "records.jsonl").write_bytes(
+        (spool_module.json.dumps(_valid_event(run_id), separators=(",", ":")) + "\n").encode()
+        + (spool_module.json.dumps(_valid_event(run_id, attempt=2), separators=(",", ":")) + "\n").encode()
+    )
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_RECORDS", 1)
+    hits = _fail_stat_at_line(monkeypatch, 350)
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert hits["count"] == 1
+    assert len(events) == 1
+    assert malformed == 1
+
+
+def test_aggregate_limit_stat_failure_fails_closed(tmp_path, monkeypatch):
+    run_id = "22222222-2222-4222-8222-222222222222"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    payload = (spool_module.json.dumps(_valid_event(run_id), separators=(",", ":")) + "\n").encode() * 2
+    (spool / "first.jsonl").write_bytes(payload)
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_BYTES", len(payload))
+    hits = _fail_stat_at_line(monkeypatch, 360)
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert hits["count"] >= 1
+    assert events
+    assert malformed >= 1
+
+
+def test_oversized_drain_stat_failure_stops_recovery(tmp_path, monkeypatch):
+    run_id = "33333333-3333-4333-8333-333333333333"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    monkeypatch.setattr(spool_module, "_MAX_EVENT_BYTES", 32)
+    prefix = (spool_module.json.dumps(_valid_event(run_id), separators=(",", ":")) + "\n").encode()
+    (spool / "worker.jsonl").write_bytes(prefix + b"X" * 4096 + b"\n")
+    monkeypatch.setattr(spool_module, "_MAX_SPOOL_BYTES", 33)
+    original_stat = Path.stat
+    hits = {"count": 0}
+
+    def patched(path, *args, **kwargs):
+        caller = traceback.extract_stack()[-2]
+        if path.name == "worker.jsonl" and caller.lineno == 342:
+            real = original_stat(path, *args, **kwargs)
+            return type("Stat", (), {"st_size": 33, "st_mode": real.st_mode})()
+        if path.name == "worker.jsonl" and caller.lineno == 378:
+            hits["count"] += 1
+            raise OSError("synthetic stat failure at line 378")
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", patched)
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert hits["count"] >= 1
+    assert events == []
+    assert malformed >= 1
+
+
+def test_candidate_open_oserror_counts_file_and_recovers_later_file(tmp_path, monkeypatch):
+    run_id = "44444444-4444-4444-8444-444444444444"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    bad = spool / "a-bad.jsonl"
+    good = spool / "b-good.jsonl"
+    bad.write_bytes(b"not-used\n")
+    good.write_bytes(
+        (spool_module.json.dumps(_valid_event(run_id), separators=(",", ":")) + "\n").encode()
+    )
+    original_open = Path.open
+
+    def fail_bad_open(path, *args, **kwargs):
+        if path == bad:
+            raise OSError("synthetic open failure")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_bad_open)
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert len(events) == 1
+    assert malformed == 1
+
+
+def test_admission_stat_oserror_recovers_other_files(tmp_path, monkeypatch):
+    run_id = "55555555-5555-4555-8555-555555555555"
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    (spool / "a-race.jsonl").write_bytes(b"ignored\n")
+    (spool / "b-valid.jsonl").write_bytes(
+        (spool_module.json.dumps(_valid_event(run_id), separators=(",", ":")) + "\n").encode()
+    )
+    hits = _fail_stat_at_line(monkeypatch, 342, target_name="a-race.jsonl")
+
+    events, malformed = spool_module._read_events(spool, run_id)
+
+    assert hits["count"] == 1
+    assert len(events) == 1
+    assert malformed == 1
