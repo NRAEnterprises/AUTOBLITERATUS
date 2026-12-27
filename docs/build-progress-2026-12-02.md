@@ -32,6 +32,19 @@
 
 A failed, skipped, or environment-blocked check must remain explicitly recorded as such and must not be represented as passing.
 
+## Post-reset Phase B bounded-reader template validation — 2026-12-27
+
+The official `phase4-pytest-plugin-coverage` checkout was reconstructed and synchronized at `84a65713d976f3feb6425e19637f153ab2cc1c06`, equal to `origin/phase4-pytest-plugin-coverage`. The corrected bounded-reader templates deliberately target guarded source lines 342, 350, 360, and 378; blanket `Path.stat` patching is not valid because `Path.is_file()` performs an earlier stat outside the reader's guarded `try`.
+
+Validation evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q /tmp/template_check/test_reader_templates.py
+5 passed in 0.11s
+```
+
+The first restored scratch attempt was **1 failed, 4 passed** because the oversized-drain fixture exceeded the admission byte limit before reaching line 378. The fixture was corrected with an admission-only synthetic size and the rerun passed. These remain test templates and scratch validation, not committed production tests; coverage metrics and the Phase B 265-statement gate are unchanged. The release line remains `v3.0.5` / `3.0.5`.
+
 ## M3.1.0 initial qualification slice
 
 The first logical target after the completed M3.0.5 synchronization milestone is M3.1.0, delta-artifact integration and qualification. The initial bounded slice ran the real PyTorch tiny-model matrix and its supporting artifact/firewall contracts:
@@ -271,3 +284,117 @@ The first Ruff invocation reported `SIM102` for the nested type-check condition.
 The two Draft 2020-12 schema files pass `Draft202012Validator.check_schema`. Valid armed/committed manifest examples and a journal event validate; a committed manifest missing its `after_fingerprint` and a path-traversal artifact entry are rejected. The exact check was a Python snippet using `jsonschema.Draft202012Validator` and `FormatChecker`. PyTorch is unavailable in this sandbox, so the torch-dependent existing topology/transaction test module and the full repository suite were not run; the extracted torch-free guard tests passed directly. No model, export, or recovery behavior is qualified by these documentation/schema tests.
 
 Canonical version declarations remain **3.0.5**; no release bump is appropriate for this draft/test portability slice. The original dirty checkout was preserved; work was prepared separately from synchronized `origin/main`. No other local worktree entries were staged or included.
+
+## Phase 4 pytest-plugin-focused execution — 2026-12-17
+
+The workflow first synchronized with the official repository and inspected PR #7. A sandbox reset had removed the local Git checkout and installed packages; the checkout was reconstructed from the official `phase3-telemetry-store-coverage` branch at `ac8602f4370852a38778d11058fcd014683a6b04`. The restored README and Phase 3 evidence files matched the remote branch byte-for-byte. Version `3.0.5` was preserved.
+
+The bounded target was `observability/pytest_plugin.py`. The initial focused command completed the existing three tests and one optional skip but could not emit module coverage because the plugin is loaded in subprocesses. The authoritative imported-module baseline came from the broader telemetry collection: **63/142 statements (44.37%)**, with 79 missed statements. The first attempt was environment-blocked because `pytest` had been removed by the reset; `pytest`, `pytest-cov`, Ruff, and DuckDB were provisioned without repository changes.
+
+The Phase 4 tests added deterministic direct-hook contracts for option registration, source revisions, disabled mode, controller/worker setup, active leases, recovery cleanup, xdist propagation, retry/duration normalization, report filtering, collection events, session finalization, and unconfigure cleanup. The final focused result was:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs tests/test_telemetry_plugin.py \
+  --cov=autobliteratus.observability.pytest_plugin \
+  --cov-report=term-missing \
+  --cov-report=json:/tmp/autobliteratus-phase4/pytest-plugin-final.json
+9 passed, 1 skipped in 3.78s
+142/142 statements, 100.0000% exact coverage
+SKIPPED [1] tests/test_telemetry_plugin.py:85: pytest-xdist is optional
+```
+
+The attributable Phase 4 contribution is **+79 covered statements**, **-79 missed statements**, and **+55.6338 percentage points** relative to the imported-module baseline.
+
+The broader telemetry collection passed **126 tests with 1 optional skip in 9.20s** and measured **1,252/1,349 statements (92.8095%)** across spool, store, and plugin. The complete-suite run initially failed collection because the reset had removed Torch and related runtime dependencies, then reached a remaining `datasets` blocker; after provisioning the declared project and benchmark dependencies, the clean rerun passed:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=term-missing \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final.json
+660 passed, 18 skipped in 56.60s
+6458/9289 statements, 69.5231% exact coverage (70% terminal display)
+```
+
+The 18 skips are 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case. `_96_model_export.py` remained 223/223 (100%). Strictly exceeding 70% still requires 6,503 covered statements, so the aggregate threshold remains short by 45 statements. The complete run is a synchronized-state measurement, not a claim that the aggregate change came solely from Phase 4.
+
+Phase B attribution is now **218/265**: telemetry spool +77, telemetry store +62, and pytest plugin +79. The three-module Phase B gate therefore remains **not met**, with 47 attributable covered statements outstanding. Full exact evidence is in [`docs/coverage-phase4-pytest-plugin-2026-12-17.md`](coverage-phase4-pytest-plugin-2026-12-17.md).
+
+Focused Ruff passed for the changed test and plugin files, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. No production implementation or generated artifacts were included.
+
+The final documentation-amended Phase 4 commit was pushed to `origin/phase4-pytest-plugin-coverage`, and PR [#10](https://github.com/NRAEnterprises/AUTOBLITERATUS/pull/10) was opened against the current protected `main` tip; local and remote branch equality was verified after the push.
+
+
+## Phase B follow-up — malformed spool recovery and aggregate coverage
+
+On 2026-12-17, after synchronizing the Phase 4 branch, deterministic tests were added for bounded malformed JSONL recovery and spool record/byte limits, plus model-inventory validation, probe-evidence, evaluation, and graph-capture status boundaries. The focused spool/inventory run passed **63 tests**; Ruff passed.
+
+The broader telemetry run passed **75 tests with 1 optional xdist skip**. `telemetry_spool.py` moved from 504/563 to **507/563**, a **+3 attributable statement** gain. Phase B attribution moved from **218/265 to 221/265**, leaving **44 attributable statements**. The Phase B gate remains open.
+
+The complete run first encountered an environment-only missing `jsonschema` dependency. After provisioning the declared `jsonschema>=4.18,<5` package without repository changes, the rerun passed **633 tests with 18 documented skips**. Fresh JSON coverage was **6,537/9,419 (69.4023%)**. Strict >70% requires **6,594 covered statements** at this denominator, leaving **57 statements**. The denominator change is why the higher covered count does not clear the threshold. `_96_model_export.py` remains 223/223.
+
+The Cloudflare Workers build for PR #10 commit `fe360c2` remains externally blocked: the dashboard entered a CAPTCHA loop and redirected to sign-in. Per user direction, Cloudflare inspection was skipped; the failed/not-deployed status is retained as unresolved external evidence, not treated as a pass.
+
+
+## Final strict aggregate follow-up — 2026-12-17
+
+The follow-up test workflow added deterministic model-inventory tests for probe adapter availability, invalid measurements, adapter exceptions and restoration, configuration/enumeration fallbacks, tensor conversion/metadata failure paths, profile-validation boundaries, guarded fingerprint failure, FX tracing failure, schema absence, and persisted module-record readback. No production source changes were made.
+
+Validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs --cov=autobliteratus \
+  --cov-report=json:/tmp/autobliteratus-phase4/repository-final-authoritative.json
+653 passed, 18 skipped
+Ruff: passed
+```
+
+Fresh exact coverage is **6,596/9,419 = 70.028665%**, strictly above 70%; 6,594 covered statements are required, leaving a **+2 statement margin**. The skips are 17 optional `optimum.quanto` cases and 1 optional `pytest-xdist` case. Module results: model inventory **746/791**, spool **507/563**, store **546/644**, and pytest plugin **142/142**.
+
+The strict aggregate gate is met. The separate Phase B attribution gate remains open at **221/265**, with **44 attributable statements remaining**, all to be closed through further deterministic tests in `telemetry_spool.py` and/or `telemetry_store.py`; `pytest_plugin.py` is already complete. The Cloudflare process remains skipped and unresolved per user direction after the CAPTCHA loop/sign-in redirect; it is not represented as a pass.
+
+
+## Post-push PR #10 status — 2026-12-17
+
+After pushing commit `c47f218c3335dd5af6730a8ef851da04a91be5e0`, GitHub CLI confirmed PR #10 is open at that head against `main` `5aeabad96abdd16ea0c45a8a0fda73f667859070`. Merge state remains `BLOCKED` and review decision remains `REVIEW_REQUIRED`; no merge is claimed. Current remote checks: one failing Kilo Code Review and six pending checks (five CodeQL jobs plus Topic Push Ref Verification), with no successful, skipped, or cancelled checks in the CLI snapshot. The remote commit includes `Co-authored-by: Manus <dev-agent@manus.ai>`.
+
+
+## PR #10 check diagnosis and Phase B target map — 2026-12-17
+
+The failing `Kilo Code Review` check was inspected through the GitHub check-run API and the pull-request timeline. For head `d485b3ed4a50d21565a416b64782c68bc9ec308d` the conclusion is `action_required`, the output title is *Insufficient credits to run review*, and the summary is *Review could not start because the account has insufficient credits.* The bot comment on PR #10 says the same. The pull request has no review records, no review comments, and no check annotations, so the check reports no code defect and cannot be cleared by changing the diff.
+
+Fixes are account- or configuration-level: add credits or switch to a free model and re-run; remove Kilo from the required-check set; or dismiss/override the check administratively. A fresh GitHub CLI snapshot for `d485b3e` shows **2 failing, 7 successful, 1 skipped, 0 pending**: all five CodeQL jobs and Topic Push Ref Verification passed, the Cloudflare Workers build for `d485b3e` failed and was not deployed (logs uninspected per user direction), and CodeRabbit is skipped below its review threshold.
+
+The remaining 44 attributable Phase B statements were mapped to exact clusters. `telemetry_spool.py` (56 missed overall) covers bounded reader limits and OSError breaks (18, 351–392), file locks including Windows paths (7, 419–444), pending-spool skips (5, 841–859), fsync errno handling (4, 100–123), rollback (3, 822–824), read-lock and lease state (3, 476–489), spool directory failures (3, 128–145), and validation/severity/cleanup returns (13, 189–305, 412–413, 542–605, 879). `telemetry_store.py` (98 missed overall) covers resource-budget rejections (17, 253–355), missing-metric validation (16, 370–397), writer-lock timeout and Windows unlock (10, 699–724), CSV normalization failures (9, 580–633), JSON rejections (8, 531–573), field coercion (15, 442–511), resource number and failure-metadata coercion (9, 192–230), and schema/symlink/CSV/rollback guards (14, 736–1083). Windows-only branches need platform-conditional tests, not coverage exclusions.
+
+The remaining 39 focused spool misses were analyzed into deterministic contracts: fsync unsupported versus hard-error errno handling; private-directory parent, target, and permission failures; producer and event-shape validation; aggregate-limit drain crossing; lock-file open failure; active lease/read-lock rejection; warning severity; collector transaction rollback; pending-spool scan races; and cleanup races. The exact line-group designs and Windows boundary are recorded in the Phase 4 report. The highest-value next Linux tranche is the fsync, lock-file, lease/read-lock, severity, rollback, and pending-spool group.
+
+A new `.github/workflows/windows-telemetry-locking.yml` workflow was added for `windows-latest`. It supports manual dispatch and pushes to `phase4-pytest-plugin-coverage`, installs the development/observability extras, checks version consistency, runs `tests/test_telemetry_store_windows.py` with `--cov-branch`, runs focused Ruff, and uploads the XML coverage artifact. A queued or skipped Windows job is not treated as branch-coverage evidence.
+
+Phase 4 sign-off assessment: `pytest_plugin.py` remains complete at 142/142 statements and its required focused/broader validations passed. Phase B remains open at 221/265, the authoritative strict aggregate gate remains independently met at 6,596/9,419, and Windows msvcrt coverage remains pending until the new workflow executes on `windows-latest`.
+
+
+## Bounded-reader, Windows-locking, and store-validation test tranche — 2026-12-27
+
+After synchronizing `phase4-pytest-plugin-coverage` at `198e1c5340a306bdce5e03e8671ad4c4a7621382`, the five bounded-reader scratch templates were adapted into `tests/test_telemetry_spool.py`. The tests target guarded admission, record-limit, aggregate-limit, and oversized-drain `stat()` failures plus candidate-file `open()` failure. A new `tests/test_telemetry_store_windows.py` establishes the Windows-only module structure and five tests for acquisition/release, transient retry, timeout, body-exception cleanup, and same-thread reentrancy. A new `tests/test_telemetry_store_validation.py` covers resource integer/number/double coercion, failure metadata allowlisting, benchmark identifiers/numbers/timestamps, and benchmark record defaults/rejections.
+
+Authoritative focused telemetry validation:
+
+```text
+PYTHONPATH=src python3 -m pytest -q -rs \
+  tests/test_telemetry_spool.py tests/test_telemetry_store.py \
+  tests/test_telemetry_store_validation.py tests/test_telemetry_store_windows.py \
+  tests/test_resource_budget_telemetry.py tests/test_benchmark_telemetry.py \
+  --cov=autobliteratus.observability.telemetry_spool \
+  --cov=autobliteratus.observability.telemetry_store \
+  --cov-report=json:/tmp/autobliteratus-phaseb-telemetry.json
+121 passed, 5 skipped in 5.34s
+SKIPPED [5]: Windows msvcrt branch; Linux execution is not Windows coverage
+telemetry_spool.py: 524/563 (93% terminal display)
+telemetry_store.py: 564/644 (88% terminal display)
+```
+
+`python3 -m py_compile` passed for all three new/changed test modules, Ruff passed, `git diff --check` passed, and `python3 scripts/bump_version.py --check` reported `version consistent: 3.0.5`. This tranche adds test evidence only; no production implementation behavior changed, and Windows branch results remain pending execution on `windows-latest`.
+
+The first dispatched Windows workflow run was `52086571009` for commit `b57275d`. Setup, checkout, Python installation, and version validation passed, but the locking step failed before test collection because `pytest-cov` was not included in the project `dev` extra; pytest rejected the `--cov` arguments. This is recorded as an environment/workflow failure, not a test failure and not Windows coverage evidence. The workflow was corrected to install `pytest-cov` explicitly and requires a fresh run.
+
+The corrected manual dispatch `52086899849` ran on `windows-latest` at commit `416a8546a25824abda5e6fb969c66eef410b5002` and completed successfully. All five Windows locking tests passed; version validation, focused Ruff, and the coverage-artifact upload also passed. The uploaded XML reports `telemetry_store.py` at **22.2% line coverage** and **4.255% branch coverage** for this intentionally narrow test-module run. This closes the platform-execution verification for the initial locking scaffold, but it does not claim full telemetry-store or Phase B coverage.
